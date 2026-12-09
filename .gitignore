@@ -6,3 +6,4 @@ deploy/models/*
 node_modules/
 bin/
 obj/
+deploy/backups/
