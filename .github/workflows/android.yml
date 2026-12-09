@@ -1,0 +1,75 @@
+name: Android app
+
+# Builds an Android install file (APK) that can be copied to a phone and installed.
+# Run it from the Actions tab (Run workflow), or it runs by itself on pushes to main.
+# The APK appears under the run's "Artifacts", and on a Release when you push a tag like v0.1.0.
+#
+# Settings (repository Settings > Secrets and variables > Actions > Variables):
+#   SERVER_URL  the address of your SamalaCare server, e.g. https://care.example.in
+# Optional secrets to sign with your own key (needed later for the Play Store):
+#   ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+    paths: ['apps/mobile/**', 'packages/core/**', '.github/workflows/android.yml']
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      EXPO_PUBLIC_SERVER_URL: ${{ vars.SERVER_URL }}
+      HAS_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+      - run: npm ci --no-audit --no-fund
+      - name: Make the Android project
+        working-directory: apps/mobile
+        run: npx expo prebuild --platform android --no-install --clean
+      - name: Use your own signing key (if set)
+        if: env.HAS_KEYSTORE == 'true'
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        working-directory: apps/mobile/android
+        run: |
+          echo "$KEYSTORE" | base64 -d > app/release.keystore
+          cat >> gradle.properties <<PROPS
+          SAMALA_STORE_FILE=release.keystore
+          SAMALA_STORE_PASSWORD=${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          SAMALA_KEY_ALIAS=${{ secrets.ANDROID_KEY_ALIAS }}
+          SAMALA_KEY_PASSWORD=${{ secrets.ANDROID_KEY_PASSWORD }}
+          PROPS
+          node ../scripts/use-release-key.js
+      - name: Build the APK
+        working-directory: apps/mobile/android
+        run: ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a,armeabi-v7a
+      - name: Name the file
+        run: |
+          mkdir -p dist
+          cp apps/mobile/android/app/build/outputs/apk/release/app-release.apk "dist/SamalaCare-${GITHUB_REF_NAME//\//-}-${GITHUB_RUN_NUMBER}.apk"
+          ls -la dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SamalaCare-android
+          path: dist/*.apk
+      - name: Attach to the release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*.apk

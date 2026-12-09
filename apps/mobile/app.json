@@ -1,0 +1,51 @@
+{
+  "expo": {
+    "name": "SamalaCare",
+    "slug": "samalacare",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "backgroundColor": "#F5F8FB",
+    "splash": { "image": "./assets/icon.png", "resizeMode": "contain", "backgroundColor": "#F5F8FB" },
+    "ios": {
+      "bundleIdentifier": "com.samalacare.app",
+      "buildNumber": "1",
+      "supportsTablet": true,
+      "infoPlist": {
+        "NSMicrophoneUsageDescription": "SamalaCare listens when you tap Talk, so you can tell it about Ram's day.",
+        "NSSpeechRecognitionUsageDescription": "Your words are turned into text on this iPhone, so you don't have to type.",
+        "ITSAppUsesNonExemptEncryption": false
+      }
+    },
+    "android": {
+      "package": "com.samalacare.app",
+      "versionCode": 1,
+      "adaptiveIcon": { "foregroundImage": "./assets/icon.png", "backgroundColor": "#F5F8FB" },
+      "permissions": ["android.permission.RECORD_AUDIO", "android.permission.INTERNET", "android.permission.ACCESS_NETWORK_STATE"],
+      "blockedPermissions": ["android.permission.READ_SMS", "android.permission.SEND_SMS"]
+    },
+    "plugins": [
+      "expo-font",
+      "expo-secure-store",
+      [
+        "expo-speech-recognition",
+        {
+          "microphonePermission": "SamalaCare listens when you tap Talk, so you can tell it about Ram's day.",
+          "speechRecognitionPermission": "Your words are turned into text on this phone, so you don't have to type.",
+          "androidSpeechServicePackages": ["com.google.android.googlequicksearchbox", "com.google.android.tts"]
+        }
+      ],
+      [
+        "expo-build-properties",
+        {
+          "android": { "minSdkVersion": 29, "usesCleartextTraffic": true },
+          "ios": { "deploymentTarget": "16.4" }
+        }
+      ]
+    ],
+    "extra": {
+      "serverUrl": "https://care.example.in"
+    }
+  }
+}

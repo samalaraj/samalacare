@@ -1,0 +1,319 @@
+using System.Text.Json;
+using Dapper;
+using Npgsql;
+using SamalaCare.Api.Auth;
+using SamalaCare.Api.Messaging;
+using Microsoft.Extensions.Options;
+
+namespace SamalaCare.Api.Sync;
+
+public record CrudOp(string Op, string Type, string Id, Dictionary<string, JsonElement>? Data);
+public record UploadRequest(List<CrudOp> Batch);
+
+/// <summary>
+/// Receives the changes a phone or browser made while it was offline, checks that the
+/// person is allowed to make each one, and saves them. PowerSync then sends them on to
+/// everyone else who should see them.
+///
+/// A change that is not allowed is skipped (and logged), never retried forever,
+/// so one bad change can't block the rest of the queue on that device.
+/// </summary>
+public class UploadHandler(Db db, AlertService alerts, SmsSender sms, IOptions<SmsOptions> smsOpt, IOptions<AppOptions> appOpt, ILogger<UploadHandler> log)
+{
+    public static async Task<IResult> Endpoint(UploadRequest req, HttpContext ctx, SessionService sessions, UploadHandler h)
+    {
+        var personId = await sessions.PersonAsync(ctx);
+        if (personId is null) return Results.Unauthorized();
+        var skipped = await h.ApplyAsync(personId, req.Batch ?? new());
+        return Results.Ok(new { ok = true, skipped });
+    }
+
+    private static readonly HashSet<string?> FamilyRoles = new() { "owner", "family" };
+    private static readonly HashSet<string> RamEventKinds = new() { "routine_done", "star", "ram_says", "ram_help", "calm_open", "reward_reached" };
+
+    // Columns a device may write, per table. Anything else in the data is ignored.
+    private static readonly Dictionary<string, string[]> Writable = new()
+    {
+        ["consent"] = new[] { "circle_id", "kind", "answer", "text_version", "created_at" },
+        ["ram_profile"] = new[] { "circle_id", "name", "age", "about", "loves", "hard", "helps" },
+        ["routine_item"] = new[] { "circle_id", "time_hm", "label", "icon", "earns_star", "days", "active" },
+        ["calm_plan"] = new[] { "circle_id", "early_signs", "steps", "avoid", "call_after_min" },
+        ["reward"] = new[] { "circle_id", "name", "icon", "stars", "daily", "active" },
+        ["event"] = new[] { "circle_id", "kind", "at", "by_name", "by_role", "text", "data", "ram_visible", "ref_id", "created_at" },
+    };
+
+    private static readonly HashSet<string> IntColumns = new() { "age", "earns_star", "active", "call_after_min", "stars", "daily", "ram_visible", "alerts_on" };
+    private static readonly HashSet<string> TimeColumns = new() { "at", "created_at", "backup_skipped_at" };
+
+    public async Task<int> ApplyAsync(string me, List<CrudOp> batch)
+    {
+        var skipped = 0;
+        await using var c = await db.OpenAsync();
+        foreach (var op in batch)
+        {
+            try
+            {
+                var ok = await ApplyOneAsync(c, me, op);
+                if (!ok)
+                {
+                    skipped++;
+                    log.LogWarning("Skipped {Op} {Type}/{Id} from {Person}: not allowed", op.Op, op.Type, op.Id, me);
+                    await Reject(c, me, op, "not allowed");
+                }
+            }
+            catch (PostgresException e)
+            {
+                skipped++;
+                log.LogWarning("Skipped {Op} {Type}/{Id}: {Message}", op.Op, op.Type, op.Id, e.MessageText);
+                await Reject(c, me, op, e.MessageText);
+            }
+        }
+        return skipped;
+    }
+
+    /// <summary>Keeps a copy of every change that was not saved, so support can recover it.</summary>
+    private async Task Reject(NpgsqlConnection c, string me, CrudOp op, string reason)
+    {
+        try
+        {
+            await c.ExecuteAsync("INSERT INTO upload_rejected(person_id, op, table_name, row_id, data, reason) VALUES (@me, @op, @type, @rowId, @data::jsonb, @reason)",
+                new { me, op = op.Op, type = op.Type, rowId = op.Id, data = JsonSerializer.Serialize(op.Data ?? new()), reason });
+        }
+        catch (Exception e) { log.LogError(e, "Could not record rejected change"); }
+    }
+
+    private static object? Value(string column, JsonElement v)
+    {
+        if (v.ValueKind == JsonValueKind.Null || v.ValueKind == JsonValueKind.Undefined) return null;
+        if (IntColumns.Contains(column))
+            return v.ValueKind == JsonValueKind.Number ? v.GetInt64() : long.TryParse(v.ToString(), out var n) ? n : (v.ValueKind == JsonValueKind.True ? 1 : 0);
+        if (TimeColumns.Contains(column))
+            return DateTimeOffset.TryParse(v.ToString(), out var t) ? t.ToUniversalTime() : DateTimeOffset.UtcNow;
+        return v.ValueKind == JsonValueKind.String ? v.GetString() : v.GetRawText();
+    }
+
+    private async Task<string?> RoleAsync(NpgsqlConnection c, string me, string? circleId) => circleId is null ? null :
+        await c.ExecuteScalarAsync<string?>("SELECT role FROM membership WHERE circle_id=@circleId AND person_id=@me AND status='active'", new { circleId, me });
+
+    private static string? Str(Dictionary<string, JsonElement>? d, string k) =>
+        d is not null && d.TryGetValue(k, out var v) && v.ValueKind != JsonValueKind.Null ? (v.ValueKind == JsonValueKind.String ? v.GetString() : v.GetRawText()) : null;
+
+    private async Task<bool> ApplyOneAsync(NpgsqlConnection c, string me, CrudOp op)
+    {
+        var type = op.Type;
+        var d = op.Data ?? new();
+
+        switch (type)
+        {
+            case "person":
+            {
+                if (op.Id != me || op.Op == "DELETE") return false;
+                var name = Str(d, "display_name");
+                if (d.ContainsKey("display_name"))
+                    await c.ExecuteAsync("UPDATE person SET display_name=@name, updated_at=now() WHERE id=@me", new { name, me });
+                if (d.TryGetValue("backup_skipped_at", out var skip))
+                    await c.ExecuteAsync("UPDATE person SET backup_skipped_at=@at, updated_at=now() WHERE id=@me", new { at = Value("backup_skipped_at", skip), me });
+                return true;
+            }
+
+            case "circle":
+            {
+                if (op.Op == "PUT")
+                {
+                    var exists = await c.ExecuteScalarAsync<string?>("SELECT created_by FROM circle WHERE id=@Id", new { op.Id });
+                    if (exists is not null) return exists == me;
+                    // A new circle: also make Ram's own person and his place in the circle.
+                    await using var tx = await c.BeginTransactionAsync();
+                    var ramId = Ids.New();
+                    await c.ExecuteAsync("INSERT INTO person(id, person_code, kind, display_name) VALUES (@ramId, @code, 'ram', 'Ram')",
+                        new { ramId, code = Ids.PersonCode() }, tx);
+                    await c.ExecuteAsync("INSERT INTO circle(id, name, ram_person_id, created_by) VALUES (@circleId, @name, @ramId, @me)",
+                        new { circleId = op.Id, name = Str(d, "name") ?? "Ram's circle", ramId, me }, tx);
+                    await c.ExecuteAsync("INSERT INTO membership(id, circle_id, person_id, role, display_name, alerts_on) VALUES (@memberId, @circleId, @ramId, 'ram', 'Ram', 0)",
+                        new { memberId = Ids.New(), circleId = op.Id, ramId }, tx);
+                    await tx.CommitAsync();
+                    return true;
+                }
+                if (op.Op == "PATCH" && await RoleAsync(c, me, op.Id) == "owner")
+                {
+                    await c.ExecuteAsync("UPDATE circle SET name=COALESCE(@name, name) WHERE id=@Id", new { op.Id, name = Str(d, "name") });
+                    return true;
+                }
+                return false;
+            }
+
+            case "membership":
+                return await MembershipAsync(c, me, op, d);
+
+            case "event":
+            {
+                if (op.Op != "PUT") return false; // events are never changed or removed
+                var circleId = Str(d, "circle_id");
+                var role = await RoleAsync(c, me, circleId);
+                if (role is null) return false;
+                var kind = Str(d, "kind") ?? "note";
+                if (role == "ram" && !RamEventKinds.Contains(kind)) return false;
+                var byName = Str(d, "by_name");
+                var at = d.TryGetValue("at", out var atEl) ? (DateTimeOffset)Value("at", atEl)! : DateTimeOffset.UtcNow;
+                var inserted = await c.ExecuteAsync(@"
+                    INSERT INTO event(id, circle_id, kind, at, by_person_id, by_name, by_role, text, data, ram_visible, ref_id)
+                    VALUES (@id, @circleId, @kind, @at, @me, @byName, @role, @text, @data, @ramVisible, @refId)
+                    ON CONFLICT (id) DO NOTHING",
+                    new
+                    {
+                        id = op.Id, circleId, kind, at, me, byName, role,
+                        text = Str(d, "text"), data = Str(d, "data"),
+                        ramVisible = role == "ram" ? 1 : (d.TryGetValue("ram_visible", out var rv) ? (long)(Value("ram_visible", rv) ?? 0L) : 0L),
+                        refId = Str(d, "ref_id"),
+                    });
+                if (inserted > 0 && kind is "sos_open" or "ram_help")
+                    alerts.Fire(circleId!, kind, me, byName, at);
+                return true;
+            }
+
+            case "consent":
+            {
+                if (op.Op != "PUT") return false;
+                var circleId = Str(d, "circle_id");
+                if (!FamilyRoles.Contains(await RoleAsync(c, me, circleId))) return false;
+                await c.ExecuteAsync(@"INSERT INTO consent(id, circle_id, person_id, kind, answer, text_version)
+                    VALUES (@id, @circleId, @me, @kind, @answer, @version) ON CONFLICT (id) DO NOTHING",
+                    new { id = op.Id, circleId, me, kind = Str(d, "kind"), answer = Str(d, "answer"), version = Str(d, "text_version") ?? "v1" });
+                return true;
+            }
+
+            case "ram_profile":
+            case "routine_item":
+            case "calm_plan":
+            case "reward":
+                return await FamilyRecordAsync(c, me, op, d);
+        }
+        return false;
+    }
+
+    /// <summary>Profile, routine, calm plan and rewards: written by parents and family only.</summary>
+    private async Task<bool> FamilyRecordAsync(NpgsqlConnection c, string me, CrudOp op, Dictionary<string, JsonElement> d)
+    {
+        var table = op.Type;
+        var existingCircle = await c.ExecuteScalarAsync<string?>($"SELECT circle_id FROM {table} WHERE id=@Id", new { op.Id });
+        var circleId = existingCircle ?? Str(d, "circle_id");
+        if (!FamilyRoles.Contains(await RoleAsync(c, me, circleId))) return false;
+        var versioned = table is "ram_profile" or "calm_plan" or "routine_item";
+
+        if (op.Op == "DELETE")
+        {
+            if (table is "routine_item" or "reward")
+                await c.ExecuteAsync($"UPDATE {table} SET active=0 WHERE id=@Id", new { op.Id });
+            return table is "routine_item" or "reward";
+        }
+
+        var cols = Writable[table].Where(k => d.ContainsKey(k) && k != "circle_id").ToList();
+        var p = new DynamicParameters();
+        p.Add("id", op.Id);
+        p.Add("circle_id", circleId);
+        p.Add("me", me);
+        foreach (var k in cols) p.Add(k, Value(k, d[k]));
+
+        if (existingCircle is null)
+        {
+            if (op.Op != "PUT") return false;
+            var names = new List<string> { "id", "circle_id" }.Concat(cols).ToList();
+            var extra = table is "ram_profile" or "calm_plan" ? ", updated_by" : "";
+            var extraVal = table is "ram_profile" or "calm_plan" ? ", @me" : "";
+            await c.ExecuteAsync($"INSERT INTO {table}({string.Join(",", names)}{extra}) VALUES ({string.Join(",", names.Select(n => "@" + n))}{extraVal})", p);
+        }
+        else
+        {
+            if (cols.Count == 0) return true;
+            var sets = cols.Select(k => $"{k}=@{k}").ToList();
+            if (versioned) sets.Add("version = version + 1");
+            if (table is "ram_profile" or "calm_plan") { sets.Add("updated_by=@me"); }
+            if (versioned) sets.Add("updated_at=now()");
+            await c.ExecuteAsync($"UPDATE {table} SET {string.Join(",", sets)} WHERE id=@id", p);
+        }
+
+        // Keep Ram's own name in step with his profile.
+        if (table == "ram_profile" && cols.Contains("name"))
+        {
+            var name = p.Get<string?>("name");
+            await c.ExecuteAsync(@"UPDATE person SET display_name=@name WHERE id=(SELECT ram_person_id FROM circle WHERE id=@circle_id);
+                                   UPDATE membership SET display_name=@name WHERE circle_id=@circle_id AND role='ram'",
+                new { name, circle_id = circleId });
+        }
+        return true;
+    }
+
+    private async Task<bool> MembershipAsync(NpgsqlConnection c, string me, CrudOp op, Dictionary<string, JsonElement> d)
+    {
+        var existing = await c.QueryFirstOrDefaultAsync<(string CircleId, string? PersonId, string Role)?>(
+            "SELECT circle_id, person_id, role FROM membership WHERE id=@Id", new { op.Id });
+
+        if (existing is null)
+        {
+            if (op.Op != "PUT") return false;
+            var circleId = Str(d, "circle_id");
+            var role = Str(d, "role");
+            var createdBy = await c.ExecuteScalarAsync<string?>("SELECT created_by FROM circle WHERE id=@circleId", new { circleId });
+            var myRole = await RoleAsync(c, me, circleId);
+
+            if (role == "owner")
+            {
+                // Only the person who made the circle can be its first owner.
+                if (createdBy != me || myRole is not null) return false;
+                // Their own mobile number is used for calls and SOS alerts unless they gave another.
+                var phone = OtpService.NormaliseMobile(Str(d, "phone"))
+                    ?? await c.ExecuteScalarAsync<string?>("SELECT value FROM sign_in_method WHERE person_id=@me AND kind='mobile' AND removed_at IS NULL LIMIT 1", new { me });
+                await c.ExecuteAsync(@"INSERT INTO membership(id, circle_id, person_id, role, display_name, relation, phone, alerts_on)
+                    VALUES (@id, @circleId, @me, 'owner', @name, @relation, @phone, 1)",
+                    new { id = op.Id, circleId, me, name = Str(d, "display_name") ?? "Parent", relation = Str(d, "relation"), phone });
+                return true;
+            }
+            if (role == "family" && myRole == "owner")
+            {
+                var invite = OtpService.NormaliseMobile(Str(d, "invite_phone"));
+                if (invite is null) return false;
+                // Already a SamalaCare user? Then they join straight away.
+                var existingPerson = await c.ExecuteScalarAsync<string?>(
+                    "SELECT person_id FROM sign_in_method WHERE kind='mobile' AND value=@invite AND removed_at IS NULL", new { invite });
+                var name = Str(d, "display_name") ?? "Family";
+                await c.ExecuteAsync(@"INSERT INTO membership(id, circle_id, person_id, role, display_name, relation, phone, invite_phone, alerts_on, status)
+                    VALUES (@id, @circleId, @existingPerson, 'family', @name, @relation, @invite, @invite, @alerts, @status)",
+                    new
+                    {
+                        id = op.Id, circleId, existingPerson, name, relation = Str(d, "relation"), invite,
+                        alerts = d.TryGetValue("alerts_on", out var a) ? (long)(Value("alerts_on", a) ?? 1L) : 1L,
+                        status = existingPerson is null ? "invited" : "active",
+                    });
+                var inviter = await c.ExecuteScalarAsync<string?>("SELECT display_name FROM membership WHERE circle_id=@circleId AND person_id=@me", new { circleId, me });
+                var ram = await c.ExecuteScalarAsync<string?>("SELECT name FROM ram_profile WHERE circle_id=@circleId", new { circleId }) ?? "Ram";
+                var text = smsOpt.Value.InviteTemplate.Replace("{who}", inviter ?? "Your family").Replace("{ram}", ram).Replace("{link}", appOpt.Value.PublicUrl);
+                _ = sms.SendAsync(invite, text.Trim(), SmsPurpose.Invite);
+                return true;
+            }
+            return false;
+        }
+
+        var (cid, personId, existingRole) = existing.Value;
+        var mine = await RoleAsync(c, me, cid);
+        var isOwner = mine == "owner";
+        var isSelf = personId == me;
+        if (!isOwner && !isSelf) return false;
+
+        if (op.Op == "DELETE")
+        {
+            if (!isOwner || existingRole is "owner" or "ram") return false;
+            await c.ExecuteAsync("UPDATE membership SET status='removed' WHERE id=@Id", new { op.Id });
+            return true;
+        }
+
+        var p = new DynamicParameters();
+        p.Add("id", op.Id);
+        var sets = new List<string>();
+        foreach (var k in new[] { "display_name", "relation", "alerts_on" })
+            if (d.ContainsKey(k)) { sets.Add($"{k}=@{k}"); p.Add(k, Value(k, d[k])); }
+        if (d.ContainsKey("phone")) { sets.Add("phone=@phone"); p.Add("phone", OtpService.NormaliseMobile(Str(d, "phone"))); }
+        if (isOwner && Str(d, "status") == "removed" && existingRole is not ("owner" or "ram")) sets.Add("status='removed'");
+        if (sets.Count > 0) await c.ExecuteAsync($"UPDATE membership SET {string.Join(",", sets)} WHERE id=@id", p);
+        return true;
+    }
+}

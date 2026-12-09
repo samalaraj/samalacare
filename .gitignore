@@ -1,0 +1,8 @@
+.local/
+deploy/web/
+deploy/.env
+deploy/models/*
+!deploy/models/.gitkeep
+node_modules/
+bin/
+obj/

@@ -1,0 +1,35 @@
+{$DOMAIN} {
+	encode gzip
+
+	# The middle layer (.NET)
+	handle /api/* {
+		reverse_proxy api:8080
+	}
+	handle /.well-known/jwks.json {
+		reverse_proxy api:8080
+	}
+
+	# PowerSync (sync for phones and browsers). Its client always uses these two paths.
+	@powersync path /sync/* /write-checkpoint*
+	handle @powersync {
+		reverse_proxy powersync:8080 {
+			flush_interval -1
+		}
+	}
+
+	# The on-phone AI model file (downloaded once by each phone, over Wi-Fi)
+	handle_path /models/* {
+		root * /srv/models
+		file_server
+	}
+
+	# The browser app
+	handle {
+		root * /srv/web
+		try_files {path} {path}.html {path}/index.html /index.html
+		file_server
+		header /_next/static/* Cache-Control "public, max-age=31536000, immutable"
+		header /index.html Cache-Control "no-cache"
+		# PowerSync in the browser uses SharedArrayBuffer-free mode; no special headers needed.
+	}
+}

@@ -1,0 +1,133 @@
+import { column, Schema, Table } from '@powersync/common';
+
+// The local copy on each phone or browser. Mirrors server/db/001_initial.sql
+// (server-only tables such as sign-in methods are not here). PowerSync adds the "id" column.
+
+const person = new Table({
+  person_code: column.text,
+  display_name: column.text,
+  kind: column.text,
+  backup_email: column.text,
+  backup_skipped_at: column.text,
+  created_at: column.text,
+});
+
+const circle = new Table({
+  name: column.text,
+  ram_person_id: column.text,
+  created_by: column.text,
+  created_at: column.text,
+});
+
+const membership = new Table(
+  {
+    circle_id: column.text,
+    person_id: column.text,
+    role: column.text,
+    display_name: column.text,
+    relation: column.text,
+    phone: column.text,
+    invite_phone: column.text,
+    alerts_on: column.integer,
+    status: column.text,
+    created_at: column.text,
+  },
+  { indexes: { circle: ['circle_id'], person: ['person_id'] } },
+);
+
+const consent = new Table({
+  circle_id: column.text,
+  person_id: column.text,
+  kind: column.text,
+  answer: column.text,
+  text_version: column.text,
+  created_at: column.text,
+});
+
+const ram_profile = new Table({
+  circle_id: column.text,
+  name: column.text,
+  age: column.integer,
+  about: column.text,
+  loves: column.text,
+  hard: column.text,
+  helps: column.text,
+  version: column.integer,
+  updated_by: column.text,
+  updated_at: column.text,
+});
+
+const routine_item = new Table(
+  {
+    circle_id: column.text,
+    time_hm: column.text,
+    label: column.text,
+    icon: column.text,
+    earns_star: column.integer,
+    days: column.text,
+    active: column.integer,
+    version: column.integer,
+    updated_at: column.text,
+  },
+  { indexes: { circle: ['circle_id'] } },
+);
+
+const calm_plan = new Table({
+  circle_id: column.text,
+  early_signs: column.text,
+  steps: column.text,
+  avoid: column.text,
+  call_after_min: column.integer,
+  version: column.integer,
+  updated_by: column.text,
+  updated_at: column.text,
+});
+
+const reward = new Table({
+  circle_id: column.text,
+  name: column.text,
+  icon: column.text,
+  stars: column.integer,
+  daily: column.integer,
+  active: column.integer,
+  created_at: column.text,
+});
+
+const event = new Table(
+  {
+    circle_id: column.text,
+    kind: column.text,
+    at: column.text,
+    by_person_id: column.text,
+    by_name: column.text,
+    by_role: column.text,
+    text: column.text,
+    data: column.text,
+    ram_visible: column.integer,
+    ref_id: column.text,
+    created_at: column.text,
+  },
+  { indexes: { circle_at: ['circle_id', 'at'] } },
+);
+
+export const AppSchema = new Schema({
+  person,
+  circle,
+  membership,
+  consent,
+  ram_profile,
+  routine_item,
+  calm_plan,
+  reward,
+  event,
+});
+
+export type Database = (typeof AppSchema)['types'];
+export type PersonRow = Database['person'];
+export type CircleRow = Database['circle'];
+export type MembershipRow = Database['membership'];
+export type RamProfileRow = Database['ram_profile'];
+export type RoutineItemRow = Database['routine_item'];
+export type CalmPlanRow = Database['calm_plan'];
+export type RewardRow = Database['reward'];
+export type EventRow = Database['event'];

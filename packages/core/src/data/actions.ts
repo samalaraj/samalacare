@@ -1,0 +1,177 @@
+// Every change is written to the local database first (so it works offline),
+// shown as "waiting" until it is sent, and synced by PowerSync when there is internet.
+
+import type { AbstractPowerSyncDatabase } from '@powersync/common';
+import type { CalmStep, RoutineDraft } from '../logic/parser';
+
+export function uuid(): string {
+  const c = (globalThis as { crypto?: { randomUUID?: () => string; getRandomValues?: (a: Uint8Array) => Uint8Array } }).crypto;
+  if (c?.randomUUID) return c.randomUUID();
+  const b = new Uint8Array(16);
+  if (c?.getRandomValues) c.getRandomValues(b);
+  else for (let i = 0; i < 16; i++) b[i] = Math.floor(Math.random() * 256);
+  b[6] = (b[6] & 0x0f) | 0x40;
+  b[8] = (b[8] & 0x3f) | 0x80;
+  const h = Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+}
+
+const nowIso = () => new Date().toISOString();
+
+export const CONSENT_VERSION = '2026-12-v1';
+export const CONSENT_TEXT =
+  "SamalaCare keeps what you share about Ram and your family, so the people you choose in Ram's circle can see it. " +
+  'It is your family’s own know-how. SamalaCare is not a medical service and gives no medical advice. ' +
+  'Your data is kept in India and is never sold. To ask for a copy or for deletion, email support.';
+
+export interface Actor { personId: string; name: string; role: string; circleId: string }
+
+/** Events are added, never changed. Kinds: log, routine_done, star, ram_says, hard_moment, sos_open, sos_step, sos_close, ram_help, calm_open, note. */
+export async function addEvent(
+  db: AbstractPowerSyncDatabase,
+  who: Actor,
+  e: { kind: string; at?: string; text?: string | null; data?: unknown; ramVisible?: boolean; refId?: string | null; id?: string },
+) {
+  const id = e.id ?? uuid();
+  await db.execute(
+    `INSERT INTO event (id, circle_id, kind, at, by_person_id, by_name, by_role, text, data, ram_visible, ref_id, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [id, who.circleId, e.kind, e.at ?? nowIso(), who.personId, who.name, who.role, e.text ?? null,
+      e.data === undefined ? null : JSON.stringify(e.data), e.ramVisible ? 1 : 0, e.refId ?? null, nowIso()],
+  );
+  return id;
+}
+
+/** Marks a routine item done and gives Ram his star (once per item per day). Returns true if a star was given. */
+export async function completeRoutine(
+  db: AbstractPowerSyncDatabase,
+  who: Actor,
+  item: { id: string; label: string | null; earns_star: number | null },
+  at?: string,
+  alreadyDone = false,
+) {
+  if (alreadyDone) return false;
+  const doneId = await addEvent(db, who, { kind: 'routine_done', at, text: item.label, refId: item.id, ramVisible: true });
+  if ((item.earns_star ?? 1) === 1) {
+    await addEvent(db, who, { kind: 'star', at, text: item.label, refId: doneId, ramVisible: true });
+    return true;
+  }
+  return false;
+}
+
+/** First step of setup: Ram's circle, with this person as its owner. */
+export async function createCircle(db: AbstractPowerSyncDatabase, me: { id: string; name: string }, relation: string) {
+  const circleId = uuid();
+  const ramName = relation === 'mother' ? 'Mum' : relation === 'father' ? 'Dad' : me.name;
+  await db.writeTransaction(async (tx) => {
+    await tx.execute('INSERT INTO circle (id, name, created_by, created_at) VALUES (?, ?, ?, ?)', [circleId, "Ram's circle", me.id, nowIso()]);
+    await tx.execute(
+      `INSERT INTO membership (id, circle_id, person_id, role, display_name, relation, alerts_on, status, created_at)
+       VALUES (?, ?, ?, 'owner', ?, ?, 1, 'active', ?)`,
+      [uuid(), circleId, me.id, ramName, relation, nowIso()],
+    );
+  });
+  return circleId;
+}
+
+export async function saveConsent(db: AbstractPowerSyncDatabase, circleId: string, personId: string, kind: 'guardian_overall' | 'ram_overall', answer: 'yes' | 'later' | 'no') {
+  await db.execute(
+    'INSERT INTO consent (id, circle_id, person_id, kind, answer, text_version, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+    [uuid(), circleId, personId, kind, answer, CONSENT_VERSION, nowIso()],
+  );
+}
+
+export async function saveRamProfile(
+  db: AbstractPowerSyncDatabase,
+  circleId: string,
+  p: { name?: string | null; age?: number | null; about?: string | null; loves?: string | null; hard?: string | null; helps?: string | null },
+) {
+  const existing = await db.getOptional<{ id: string }>('SELECT id FROM ram_profile WHERE id = ?', [circleId]);
+  if (!existing) {
+    await db.execute(
+      'INSERT INTO ram_profile (id, circle_id, name, age, about, loves, hard, helps, version, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?)',
+      [circleId, circleId, p.name ?? 'Ram', p.age ?? null, p.about ?? null, p.loves ?? null, p.hard ?? null, p.helps ?? null, nowIso()],
+    );
+    return;
+  }
+  const cols = Object.entries(p).filter(([, v]) => v !== undefined);
+  if (!cols.length) return;
+  await db.execute(
+    `UPDATE ram_profile SET ${cols.map(([k]) => `${k} = ?`).join(', ')}, updated_at = ? WHERE id = ?`,
+    [...cols.map(([, v]) => v), nowIso(), circleId],
+  );
+}
+
+export async function replaceRoutine(db: AbstractPowerSyncDatabase, circleId: string, items: RoutineDraft[]) {
+  await db.writeTransaction(async (tx) => {
+    const old = await tx.getAll<{ id: string }>('SELECT id FROM routine_item WHERE circle_id = ? AND active = 1', [circleId]);
+    for (const o of old) await tx.execute('UPDATE routine_item SET active = 0 WHERE id = ?', [o.id]);
+    for (const i of items) {
+      await tx.execute(
+        `INSERT INTO routine_item (id, circle_id, time_hm, label, icon, earns_star, days, active, version, updated_at)
+         VALUES (?, ?, ?, ?, ?, 1, 'mon,tue,wed,thu,fri,sat,sun', 1, 1, ?)`,
+        [uuid(), circleId, i.time_hm, i.label, i.icon, nowIso()],
+      );
+    }
+  });
+}
+
+export async function saveRoutineItem(db: AbstractPowerSyncDatabase, circleId: string, item: { id?: string; time_hm: string; label: string; icon: string; earns_star: number }) {
+  if (item.id) {
+    await db.execute('UPDATE routine_item SET time_hm = ?, label = ?, icon = ?, earns_star = ?, updated_at = ? WHERE id = ?',
+      [item.time_hm, item.label, item.icon, item.earns_star, nowIso(), item.id]);
+  } else {
+    await db.execute(
+      `INSERT INTO routine_item (id, circle_id, time_hm, label, icon, earns_star, days, active, version, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, 'mon,tue,wed,thu,fri,sat,sun', 1, 1, ?)`,
+      [uuid(), circleId, item.time_hm, item.label, item.icon, item.earns_star, nowIso()],
+    );
+  }
+}
+
+export async function removeRoutineItem(db: AbstractPowerSyncDatabase, id: string) {
+  await db.execute('UPDATE routine_item SET active = 0 WHERE id = ?', [id]);
+}
+
+export async function saveCalmPlan(db: AbstractPowerSyncDatabase, circleId: string, plan: { steps: CalmStep[]; avoid?: string; early_signs?: string; call_after_min?: number }) {
+  const existing = await db.getOptional<{ id: string }>('SELECT id FROM calm_plan WHERE id = ?', [circleId]);
+  const steps = JSON.stringify(plan.steps);
+  if (!existing) {
+    await db.execute(
+      'INSERT INTO calm_plan (id, circle_id, early_signs, steps, avoid, call_after_min, version, updated_at) VALUES (?, ?, ?, ?, ?, ?, 1, ?)',
+      [circleId, circleId, plan.early_signs ?? '', steps, plan.avoid ?? '', plan.call_after_min ?? 20, nowIso()],
+    );
+  } else {
+    await db.execute('UPDATE calm_plan SET steps = ?, avoid = ?, early_signs = ?, call_after_min = ?, updated_at = ? WHERE id = ?',
+      [steps, plan.avoid ?? '', plan.early_signs ?? '', plan.call_after_min ?? 20, nowIso(), circleId]);
+  }
+}
+
+export async function saveReward(db: AbstractPowerSyncDatabase, circleId: string, r: { id?: string; name: string; stars: number; icon?: string }) {
+  if (r.id) await db.execute('UPDATE reward SET name = ?, stars = ? WHERE id = ?', [r.name, r.stars, r.id]);
+  else
+    await db.execute('INSERT INTO reward (id, circle_id, name, icon, stars, daily, active, created_at) VALUES (?, ?, ?, ?, ?, 1, 1, ?)',
+      [uuid(), circleId, r.name, r.icon ?? 'gift', r.stars, nowIso()]);
+}
+
+export async function addFamilyMember(db: AbstractPowerSyncDatabase, circleId: string, m: { name: string; relation: string; mobile: string }) {
+  await db.execute(
+    `INSERT INTO membership (id, circle_id, person_id, role, display_name, relation, phone, invite_phone, alerts_on, status, created_at)
+     VALUES (?, ?, NULL, 'family', ?, ?, ?, ?, 1, 'invited', ?)`,
+    [uuid(), circleId, m.name, m.relation, m.mobile, m.mobile, nowIso()],
+  );
+}
+
+export async function updateMembership(db: AbstractPowerSyncDatabase, id: string, m: { display_name?: string; phone?: string; alerts_on?: number }) {
+  const cols = Object.entries(m).filter(([, v]) => v !== undefined);
+  if (!cols.length) return;
+  await db.execute(`UPDATE membership SET ${cols.map(([k]) => `${k} = ?`).join(', ')} WHERE id = ?`, [...cols.map(([, v]) => v), id]);
+}
+
+export async function updatePerson(db: AbstractPowerSyncDatabase, id: string, p: { display_name?: string; backup_skipped_at?: string }) {
+  const cols = Object.entries(p).filter(([, v]) => v !== undefined);
+  if (!cols.length) return;
+  const exists = await db.getOptional('SELECT id FROM person WHERE id = ?', [id]);
+  if (!exists) return; // not synced yet; the next sign-in sets it
+  await db.execute(`UPDATE person SET ${cols.map(([k]) => `${k} = ?`).join(', ')} WHERE id = ?`, [...cols.map(([, v]) => v), id]);
+}

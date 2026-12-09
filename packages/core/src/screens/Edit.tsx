@@ -1,0 +1,186 @@
+import React, { useEffect, useState } from 'react';
+import { Pressable, Switch, View } from 'react-native';
+import { useQuery } from '@powersync/react';
+import { useApp, useCircle } from '../app/AppContext';
+import { Button, Card, Field, Label, Notice, Row, Screen, T } from '../ui/kit';
+import { colors } from '../theme';
+import { parseJson } from '../logic/day';
+import { ACTIVITY_WORDS, iconFor, IconKey, ICONS } from '../logic/icons';
+import { CalmStep, findTime, hm, parseRoutine } from '../logic/parser';
+import { removeRoutineItem, replaceRoutine, saveCalmPlan, saveRamProfile, saveReward, saveRoutineItem } from '../data/actions';
+import { useCircleData } from './ParentHome';
+
+function Top({ title }: { title: string }) {
+  const { back } = useApp();
+  return (
+    <>
+      <Row><Button variant="ghost" label="‹ Back" onPress={back} /></Row>
+      <T title>{title}</T>
+    </>
+  );
+}
+
+export function EditProfile() {
+  const { db, back } = useApp();
+  const c = useCircle();
+  const q = useQuery<{ name: string; age: number | null; loves: string | null; about: string | null; hard: string | null; helps: string | null }>('SELECT * FROM ram_profile WHERE circle_id = ?', [c.circleId ?? '']);
+  const p = q.data[0];
+  const [f, setF] = useState({ name: '', age: '', loves: '', about: '', hard: '', helps: '' });
+  useEffect(() => { if (p) setF({ name: p.name ?? '', age: p.age ? String(p.age) : '', loves: p.loves ?? '', about: p.about ?? '', hard: p.hard ?? '', helps: p.helps ?? '' }); }, [p?.name, p?.age, p?.loves, p?.about, p?.hard, p?.helps]);
+  const set = (k: keyof typeof f) => (v: string) => setF({ ...f, [k]: v });
+  return (
+    <Screen>
+      <Top title={`About ${c.ramName}`} />
+      <Field label="Name" value={f.name} onChangeText={set('name')} />
+      <Field label="Age" value={f.age} onChangeText={set('age')} keyboardType="number-pad" />
+      <Field label="Loves" value={f.loves} onChangeText={set('loves')} />
+      <Field label="About" value={f.about} onChangeText={set('about')} multiline />
+      <Field label="What's hard" value={f.hard} onChangeText={set('hard')} multiline />
+      <Field label="What helps" value={f.helps} onChangeText={set('helps')} multiline />
+      <Button label="Save" onPress={async () => {
+        if (!db || !c.circleId) return;
+        await saveRamProfile(db, c.circleId, { name: f.name.trim() || 'Ram', age: f.age ? Number(f.age) : null, loves: f.loves, about: f.about, hard: f.hard, helps: f.helps });
+        back();
+      }} />
+    </Screen>
+  );
+}
+
+const ICON_CHOICES = Array.from(new Set(ACTIVITY_WORDS.map((a) => a.icon).concat(['star', 'train', 'draw'] as IconKey[])));
+
+export function EditRoutine() {
+  const { db } = useApp();
+  const c = useCircle();
+  const d = useCircleData(c.circleId);
+  const [editing, setEditing] = useState<{ id?: string; time: string; label: string; icon: string; star: boolean } | null>(null);
+  const [said, setSaid] = useState('');
+  const [error, setError] = useState<string | null>(null);
+
+  if (editing)
+    return (
+      <Screen>
+        <Top title={editing.id ? 'Change activity' : 'Add activity'} />
+        <Field label="Time (like 7:30 or 6 pm)" value={editing.time} onChangeText={(t) => setEditing({ ...editing, time: t })} />
+        <Field label="Activity" value={editing.label} onChangeText={(t) => setEditing({ ...editing, label: t })} />
+        <Label>Picture</Label>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+          {ICON_CHOICES.map((k) => (
+            <Pressable key={k} onPress={() => setEditing({ ...editing, icon: k })} accessibilityLabel={k}
+              style={{ width: 52, height: 52, borderRadius: 12, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: editing.icon === k ? colors.pri : colors.line, backgroundColor: colors.card }}>
+              <T style={{ fontSize: 26 }}>{ICONS[k]}</T>
+            </Pressable>
+          ))}
+        </View>
+        <Row><T style={{ flex: 1 }}>Earns a star</T><Switch value={editing.star} onValueChange={(v) => setEditing({ ...editing, star: v })} /></Row>
+        {error ? <Notice tone="warn">{error}</Notice> : null}
+        <Button label="Save" onPress={async () => {
+          const t = findTime(editing.time, true);
+          if (!t || !editing.label.trim()) { setError('Please give a time like 7:30 and a name.'); return; }
+          if (!db || !c.circleId) return;
+          await saveRoutineItem(db, c.circleId, { id: editing.id, time_hm: hm(t.minutes), label: editing.label.trim(), icon: editing.icon, earns_star: editing.star ? 1 : 0 });
+          setEditing(null); setError(null);
+        }} />
+        {editing.id ? <Button variant="ghost" label="Remove this activity" onPress={async () => { if (db) await removeRoutineItem(db, editing.id!); setEditing(null); }} /> : null}
+        <Button variant="ghost" label="Cancel" onPress={() => setEditing(null)} />
+      </Screen>
+    );
+
+  return (
+    <Screen>
+      <Top title={`${c.ramName}'s usual day`} />
+      {d.routine.map((i) => (
+        <Card key={i.id} onPress={() => setEditing({ id: i.id, time: i.time_hm ?? '', label: i.label ?? '', icon: i.icon ?? 'star', star: (i.earns_star ?? 1) === 1 })}>
+          <Row><T mut style={{ width: 60 }}>{i.time_hm}</T><T>{iconFor(i.icon)}</T><T style={{ flex: 1 }}>{i.label}</T>{i.earns_star ? <T style={{ color: colors.star }}>★</T> : null}</Row>
+        </Card>
+      ))}
+      <Button label="Add activity" variant="secondary" onPress={() => setEditing({ time: '', label: '', icon: 'star', star: true })} />
+      <Card>
+        <Label>Or say the whole day again</Label>
+        <Field value={said} onChangeText={setSaid} multiline placeholder="Up 6:30, brush 7, breakfast 8, car to centre 9, bed 10" />
+        <Button label="Replace the day" variant="secondary" disabled={!said.trim()} onPress={async () => {
+          const items = parseRoutine(said);
+          if (!items.length) { setError("I didn't catch any times."); return; }
+          if (db && c.circleId) await replaceRoutine(db, c.circleId, items);
+          setSaid(''); setError(null);
+        }} />
+        {error ? <Notice tone="warn">{error}</Notice> : null}
+      </Card>
+    </Screen>
+  );
+}
+
+export function EditCalmPlan() {
+  const { db, back } = useApp();
+  const c = useCircle();
+  const q = useQuery<{ steps: string; avoid: string | null; early_signs: string | null; call_after_min: number | null }>('SELECT * FROM calm_plan WHERE circle_id = ?', [c.circleId ?? '']);
+  const [steps, setSteps] = useState<CalmStep[]>([]);
+  const [avoid, setAvoid] = useState('');
+  const [early, setEarly] = useState('');
+  const [callAfter, setCallAfter] = useState('20');
+  const [loaded, setLoaded] = useState(false);
+  useEffect(() => {
+    if (loaded || q.isLoading) return;
+    const p = q.data[0];
+    setSteps(parseJson<CalmStep[]>(p?.steps, []));
+    setAvoid(p?.avoid ?? ''); setEarly(p?.early_signs ?? ''); setCallAfter(String(p?.call_after_min ?? 20));
+    setLoaded(true);
+  }, [q.isLoading, q.data, loaded]);
+
+  const move = (i: number, dir: -1 | 1) => {
+    const j = i + dir;
+    if (j < 0 || j >= steps.length) return;
+    const n = [...steps];
+    [n[i], n[j]] = [n[j], n[i]];
+    setSteps(n);
+  };
+  const setStep = (i: number, k: keyof CalmStep, v: string) => setSteps(steps.map((s, j) => (j === i ? { ...s, [k]: v } : s)));
+
+  return (
+    <Screen>
+      <Top title={`${c.ramName}'s calm plan`} />
+      <T mut>Your family's own know-how, in your words. It opens exactly as you write it, on every phone, with no internet. It is not medical advice.</T>
+      <Field label="Early signs" value={early} onChangeText={setEarly} placeholder="Covers his ears, paces, repeats words" />
+      <Label>What helps, in order</Label>
+      {steps.map((s, i) => (
+        <Card key={i}>
+          <Row><T bold style={{ flex: 1 }}>Step {i + 1}</T>
+            <Button variant="ghost" label="↑" onPress={() => move(i, -1)} accessibilityLabel="Move up" />
+            <Button variant="ghost" label="↓" onPress={() => move(i, 1)} accessibilityLabel="Move down" />
+            <Button variant="ghost" label="✕" onPress={() => setSteps(steps.filter((_, j) => j !== i))} accessibilityLabel="Remove step" />
+          </Row>
+          <Field value={s.title} onChangeText={(v) => setStep(i, 'title', v)} placeholder="Make it quiet" />
+          <Field value={s.detail} onChangeText={(v) => setStep(i, 'detail', v)} placeholder="TV off, lights low" />
+        </Card>
+      ))}
+      <Button variant="secondary" label="Add a step" onPress={() => setSteps([...steps, { title: '', detail: '' }])} />
+      <Field label="Please avoid" value={avoid} onChangeText={setAvoid} placeholder="Touching or holding him, many people around" />
+      <Field label="Suggest calling for help after (minutes)" value={callAfter} onChangeText={setCallAfter} keyboardType="number-pad" />
+      <Button testID="plan-save" label="Save for every phone" onPress={async () => {
+        if (!db || !c.circleId) return;
+        await saveCalmPlan(db, c.circleId, { steps: steps.filter((s) => s.title.trim()), avoid, early_signs: early, call_after_min: Number(callAfter) || 20 });
+        back();
+      }} />
+    </Screen>
+  );
+}
+
+export function EditReward() {
+  const { db, back } = useApp();
+  const c = useCircle();
+  const d = useCircleData(c.circleId);
+  const [name, setName] = useState(d.reward?.name ?? '');
+  const [stars, setStars] = useState(String(d.reward?.stars ?? 10));
+  return (
+    <Screen>
+      <Top title="Daily reward" />
+      <T mut>Pick it together with {c.ramName}, from things he truly loves.</T>
+      <Field label="Reward" value={name} onChangeText={setName} placeholder="A bag of chips" />
+      <Field label="Stars needed in a day" value={stars} onChangeText={setStars} keyboardType="number-pad" />
+      <Button label="Save" disabled={!name.trim()} onPress={async () => {
+        if (!db || !c.circleId) return;
+        await saveReward(db, c.circleId, { id: d.reward?.id, name: name.trim(), stars: Math.max(1, Number(stars) || 10) });
+        back();
+      }} />
+    </Screen>
+  );
+}

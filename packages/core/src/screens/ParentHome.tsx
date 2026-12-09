@@ -1,0 +1,184 @@
+import React from 'react';
+import { Pressable, View } from 'react-native';
+import { useQuery } from '@powersync/react';
+import { useApp, useCircle, usePending } from '../app/AppContext';
+import { Button, Card, Gap, Label, Row, Screen, T } from '../ui/kit';
+import { colors } from '../theme';
+import { ago, clock, Ev, isToday, needsYou, nowAndNext, openSos, RoutineItem, startOfToday, starsToday, todayAt } from '../logic/day';
+import { iconFor } from '../logic/icons';
+import { minutesOf, showTime } from '../logic/parser';
+import { completeRoutine } from '../data/actions';
+
+export function useCircleData(circleId: string | null) {
+  const id = circleId ?? '';
+  const routine = useQuery<RoutineItem>('SELECT * FROM routine_item WHERE circle_id = ? AND active = 1 ORDER BY time_hm', [id]);
+  // Rounded to the day so the query (and the screen) doesn't restart on every render.
+  const since = new Date(startOfToday().getTime() - 8 * 86400000).toISOString();
+  const events = useQuery<Ev & { created_at: string }>('SELECT * FROM event WHERE circle_id = ? AND at >= ? ORDER BY at DESC', [id, since]);
+  const reward = useQuery<{ id: string; name: string; stars: number }>('SELECT id, name, stars FROM reward WHERE circle_id = ? AND active = 1 ORDER BY created_at LIMIT 1', [id]);
+  const members = useQuery<{ id: string; person_id: string | null; role: string; display_name: string; relation: string | null; phone: string | null; alerts_on: number; status: string }>(
+    "SELECT * FROM membership WHERE circle_id = ? AND status <> 'removed' ORDER BY created_at", [id]);
+  return { routine: routine.data, events: events.data, reward: reward.data[0] ?? null, members: members.data, loaded: !events.isLoading && !members.isLoading };
+}
+
+const STATUS_KINDS = new Set(['routine_done', 'log', 'hard_moment', 'sos_open', 'sos_close', 'ram_help', 'calm_open']);
+
+export function describe(e: Ev) {
+  switch (e.kind) {
+    case 'routine_done': return `${e.text ?? 'Routine'} done`;
+    case 'hard_moment': return `A hard moment: ${e.text ?? ''}`.trim();
+    case 'sos_open': return 'SOS opened';
+    case 'sos_close': return 'Calm again after SOS';
+    case 'ram_help': return 'Ram asked for help';
+    case 'calm_open': return 'Ram opened his calm screen';
+    case 'star': return `Star for ${e.text ?? 'a routine'}`;
+    case 'ram_says': return `Ram says "${e.text ?? ''}"`;
+    case 'sos_step': return e.text ?? 'SOS step';
+    default: return e.text ?? 'Update';
+  }
+}
+
+export function ParentHome() {
+  const { session, go } = useApp();
+  const c = useCircle();
+  const { db } = useApp();
+  const d = useCircleData(c.circleId);
+  const pending = usePending();
+  const consent = useQuery<{ answer: string }>("SELECT answer FROM consent WHERE circle_id = ? AND kind = 'ram_overall' ORDER BY created_at DESC LIMIT 1", [c.circleId ?? '']);
+
+  const now = new Date();
+  const ram = c.ramName;
+  const { list, done, now: nowItem } = nowAndNext(d.routine, d.events, now);
+  const latest = d.events.find((e) => STATUS_KINDS.has(e.kind ?? '') && isToday(e.at, now));
+  const stars = starsToday(d.events, now);
+  const sos = openSos(d.events, now);
+  const ramSays = d.events.find((e) => e.kind === 'ram_says' && isToday(e.at, now));
+  const ramMember = d.members.find((m) => m.role === 'ram');
+  const needs = needsYou({
+    events: d.events,
+    hasBackupEmail: !!(c.me?.backup_email ?? session?.person.backup_email),
+    backupSkippedAt: c.me?.backup_skipped_at ?? null,
+    ramConsent: consent.data[0]?.answer ?? null,
+    ramPhoneSetUp: !!ramMember && d.events.some((e) => e.by_role === 'ram'),
+    familyCount: d.members.filter((m) => m.role === 'family').length,
+    now,
+  });
+  const waiting = d.events.filter((e) => pending.has(e.id) && e.kind !== 'star').slice(0, 3);
+
+  const openNeed = (key: string) => {
+    if (key === 'sos') go('sos');
+    else if (key === 'backup') go('backup');
+    else if (key === 'family') go('addFamily');
+    else if (key === 'ram_phone') go('ramPhone');
+    else if (key === 'ram_consent') go('ramConsent');
+    else go('timeline');
+  };
+
+  const markDone = async (item: RoutineItem) => {
+    if (!db || !c.actor || done.has(item.id)) return;
+    await completeRoutine(db, c.actor, item, minutesOf(item.time_hm) <= now.getHours() * 60 + now.getMinutes() ? undefined : todayAt(minutesOf(item.time_hm)));
+  };
+
+  return (
+    <Screen>
+      {sos ? (
+        <Card tint="#F6E3DC" onPress={() => go('sos')} testID="sos-open-card">
+          <T bold style={{ color: colors.sos }}>SOS open since {clock(sos.at)}</T>
+          <T small>Opened by {sos.by_name}. Tap to see the calm plan.</T>
+        </Card>
+      ) : null}
+
+      <Card testID="ram-now">
+        <Row>
+          <View style={{ width: 56, height: 56, borderRadius: 28, backgroundColor: colors.pri, alignItems: 'center', justifyContent: 'center' }}>
+            <T bold style={{ color: '#fff', fontSize: 22 }}>{ram[0]}</T>
+          </View>
+          <View style={{ flex: 1 }}>
+            <T bold large>{latest ? `${ram}: ${describe(latest)}` : nowItem ? `${ram}: ${nowItem.label} time` : `${ram}'s day`}</T>
+            <T small mut>{latest ? `${clock(latest.at)} · ${ago(latest.at, now)}${latest.by_name ? ` · from ${latest.by_name}` : ''}` : 'Nothing logged yet today'}</T>
+          </View>
+          <View style={{ alignItems: 'center' }}>
+            <T bold style={{ color: colors.star, fontSize: 20 }}>★ {stars}</T>
+            <T small mut>today</T>
+          </View>
+        </Row>
+      </Card>
+
+      <Button testID="talk" big icon="🎙️" label={`Tell me about ${ram}'s day`} onPress={() => go('talk')} />
+
+      {ramSays ? (
+        <Card>
+          <Label>{ram} says</Label>
+          <T large>"{ramSays.text}"</T>
+          <T small mut>{clock(ramSays.at)}</T>
+        </Card>
+      ) : null}
+
+      {needs.length ? (
+        <View style={{ gap: 8 }}>
+          <Label>Needs you · {needs.length}</Label>
+          {needs.map((n) => (
+            <Card key={n.key} onPress={() => openNeed(n.key)} style={{ borderLeftWidth: 4, borderLeftColor: n.key === 'sos' || n.key === 'help' ? colors.sos : colors.pri }} testID={`need-${n.key}`}>
+              <Row>
+                <View style={{ flex: 1 }}><T bold>{n.title}</T><T small mut>{n.detail}</T></View>
+                <T bold style={{ color: colors.pri }}>{n.action}</T>
+              </Row>
+            </Card>
+          ))}
+        </View>
+      ) : (
+        <Card tint={colors.okTint}><T style={{ color: colors.ok }}>All good. Nothing needs you right now.</T></Card>
+      )}
+
+      {waiting.length ? (
+        <View style={{ gap: 6 }}>
+          <Label>Waiting to send</Label>
+          {waiting.map((e) => (
+            <Row key={e.id}><T style={{ flex: 1 }} numberOfLines={1}>{describe(e)}</T><T small bold style={{ color: colors.waiting }}>Waiting</T></Row>
+          ))}
+        </View>
+      ) : null}
+
+      <View style={{ gap: 6 }}>
+        <Label>Today</Label>
+        {list.length === 0 ? <T mut>No routine yet. Add one from the Ram tab.</T> : null}
+        {list.map((i) => {
+          const isDone = done.has(i.id);
+          return (
+            <Pressable key={i.id} testID={`today-${i.label}`} accessibilityRole="button" accessibilityLabel={`${i.label}${isDone ? ', done' : ', tap to mark done'}`} onPress={() => markDone(i)}>
+              <Row style={{ paddingVertical: 6 }}>
+                <T mut style={{ width: 78 }}>{showTime(minutesOf(i.time_hm))}</T>
+                <T style={{ fontSize: 20 }}>{iconFor(i.icon)}</T>
+                <T style={{ flex: 1, color: isDone ? colors.mut : colors.ink }}>{i.label}</T>
+                <T bold style={{ color: isDone ? colors.ok : colors.line, fontSize: 20 }}>{isDone ? '✓' : '○'}</T>
+              </Row>
+            </Pressable>
+          );
+        })}
+      </View>
+
+      <WeekCard events={d.events} ram={ram} />
+      <Gap />
+      <T small mut center>SamalaCare holds your family's own know-how. It is not a medical service.</T>
+    </Screen>
+  );
+}
+
+/** Sunday good news (and any day after the first week): plain counts, never a long report. */
+function WeekCard({ events, ram }: { events: Ev[]; ram: string }) {
+  const now = new Date();
+  const weekAgo = now.getTime() - 7 * 86400000;
+  const inWeek = events.filter((e) => e.at && new Date(e.at).getTime() >= weekAgo);
+  if (now.getDay() !== 0 || inWeek.length < 5) return null;
+  const stars = inWeek.filter((e) => e.kind === 'star').length;
+  const hard = inWeek.filter((e) => e.kind === 'hard_moment' || e.kind === 'sos_open').length;
+  const days = new Set(inWeek.filter((e) => e.kind === 'routine_done').map((e) => new Date(e.at!).toDateString())).size;
+  return (
+    <Card tint={colors.okTint}>
+      <Label>A good week</Label>
+      <T>{ram} earned {stars} stars this week.</T>
+      <T>Routines were logged on {days} of 7 days.</T>
+      <T>{hard === 0 ? 'No hard moments logged.' : `${hard} hard moment${hard === 1 ? '' : 's'} logged.`}</T>
+    </Card>
+  );
+}

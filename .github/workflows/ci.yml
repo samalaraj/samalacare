@@ -1,0 +1,47 @@
+name: Checks
+
+# Runs on every pull request: shared logic tests, type checks, the browser app,
+# the .NET middle layer, and the two server images.
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  app:
+    name: Shared code, browser app
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Voice reader tests
+        run: npm test
+      - name: Type checks
+        run: npm run typecheck
+      - name: Build the browser app
+        run: npm run web:build
+
+  api:
+    name: .NET middle layer
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - run: dotnet build server/api/SamalaCare.Api.csproj -c Release
+
+  images:
+    name: Server images build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the API image
+        run: docker build -f server/api/Dockerfile -t samalacare-api server
+      - name: Build the web (Caddy) image
+        run: docker build -f deploy/web.Dockerfile -t samalacare-web .

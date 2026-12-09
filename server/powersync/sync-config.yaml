@@ -1,0 +1,45 @@
+# What each person's phone or browser receives. Enforced by the PowerSync service,
+# not by the app, so a phone can never download data it should not see.
+#
+# - Every signed-in person gets their own person row.
+# - Parents and family (role owner or family) get everything in Ram's circle.
+# - Ram's own phone (role ram) gets only his screen: routine, calm plan, rewards,
+#   names of his people, and events marked ram_visible (his stars, "Ram says", SOS state).
+# Caregivers and centres come in phase 2 with shift-window rules.
+#
+# Changes to this file need a restart of the powersync container.
+
+config:
+  edition: 3
+
+streams:
+  me:
+    auto_subscribe: true
+    query: SELECT * FROM person WHERE id = auth.user_id()
+
+  family:
+    auto_subscribe: true
+    with:
+      my_circles: SELECT circle_id FROM membership WHERE person_id = auth.user_id() AND status = 'active' AND (role = 'owner' OR role = 'family')
+    queries:
+      - SELECT * FROM circle WHERE id IN my_circles
+      - SELECT * FROM membership WHERE circle_id IN my_circles
+      - SELECT * FROM consent WHERE circle_id IN my_circles
+      - SELECT * FROM ram_profile WHERE circle_id IN my_circles
+      - SELECT * FROM routine_item WHERE circle_id IN my_circles
+      - SELECT * FROM calm_plan WHERE circle_id IN my_circles
+      - SELECT * FROM reward WHERE circle_id IN my_circles
+      - SELECT * FROM event WHERE circle_id IN my_circles
+
+  ram:
+    auto_subscribe: true
+    with:
+      ram_circles: SELECT circle_id FROM membership WHERE person_id = auth.user_id() AND status = 'active' AND role = 'ram'
+    queries:
+      - SELECT * FROM circle WHERE id IN ram_circles
+      - SELECT id, circle_id, person_id, role, display_name, relation, phone, status FROM membership WHERE circle_id IN ram_circles
+      - SELECT id, circle_id, name, age, loves, version FROM ram_profile WHERE circle_id IN ram_circles
+      - SELECT * FROM routine_item WHERE circle_id IN ram_circles
+      - SELECT * FROM calm_plan WHERE circle_id IN ram_circles
+      - SELECT * FROM reward WHERE circle_id IN ram_circles
+      - SELECT * FROM event WHERE circle_id IN ram_circles AND ram_visible = 1
