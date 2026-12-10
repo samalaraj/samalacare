@@ -1,4 +1,6 @@
-{$DOMAIN} {
+# SITE_ADDRESS is your domain normally (Caddy gets the https certificate itself).
+# Behind an existing nginx it is ":80" (plain http inside the server; nginx does https).
+{$SITE_ADDRESS} {
 	encode gzip
 
 	# The middle layer (.NET)

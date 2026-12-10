@@ -123,7 +123,68 @@ docker compose logs --tail 100 powersync
 docker compose logs --tail 100 caddy
 ```
 
+If you see **"address already in use"** for port 80 or 443, another website is already running on this server. Follow Part 5b below.
+
 The most common problem is the web address not pointing at the server yet (Part 2). Caddy cannot get the certificate until it does. Wait, then run `docker compose restart caddy`.
+
+### Part 5b. If the server already runs nginx (another website on the same server)
+
+If `docker compose up` shows **"failed to bind host port 0.0.0.0:80: address already in use"**, another web server (usually nginx) is already using the web ports for another website. You don't need to stop it. SamalaCare can sit behind it: nginx keeps serving the other website, and passes everything for the SamalaCare address on to SamalaCare.
+
+You still need SamalaCare's own address (for example `care.yourcompany.in`) pointing at this server (Part 2).
+
+**0. Get the latest SamalaCare files** (they include the nginx file):
+
+```bash
+cd /opt/samalacare && git pull && cd deploy
+```
+
+**1. Tell SamalaCare to stay off ports 80 and 443.** Open `.env` (`nano .env`), go to the end, and add these three lines (if they are already there with a `#` in front, just remove the `#`):
+
+```
+SITE_ADDRESS=:80
+HTTP_PORT=127.0.0.1:8088
+HTTPS_PORT=127.0.0.1:8443
+```
+
+Save, then start again:
+
+```bash
+docker compose up -d --build
+docker compose ps
+```
+
+All four parts should now be **Up**. SamalaCare is now listening only inside the server, on port 8088. You can check: `curl http://127.0.0.1:8088/api/health` should show `"ok":true`.
+
+**2. Add SamalaCare to nginx.** Copy the ready-made nginx file and put your address in it:
+
+```bash
+sudo cp /opt/samalacare/deploy/nginx/samalacare.conf /etc/nginx/sites-available/samalacare
+sudo sed -i 's/care.example.in/care.yourcompany.in/' /etc/nginx/sites-available/samalacare
+sudo ln -s /etc/nginx/sites-available/samalacare /etc/nginx/sites-enabled/samalacare
+sudo nginx -t
+```
+
+(Put your real address in place of `care.yourcompany.in`. If your server has no `sites-available` folder, copy the file to `/etc/nginx/conf.d/samalacare.conf` instead and skip the `ln` line.)
+
+`nginx -t` must say **syntax is ok** and **test is successful**. If it complains about `[::]:80`, delete the line `listen [::]:80;` from the file and try again. Then load it. This does not interrupt the other website:
+
+```bash
+sudo systemctl reload nginx
+```
+
+**3. Turn on https with a free certificate (certbot).**
+
+```bash
+sudo apt install -y certbot python3-certbot-nginx     # skip if certbot is already installed
+sudo certbot --nginx -d care.yourcompany.in
+```
+
+Give an email when asked and agree to the terms. Certbot adds https to the SamalaCare part of nginx only, and renews it by itself.
+
+**4. Check.** Open `https://care.yourcompany.in/api/health` (it should show `"ok":true`), then `https://care.yourcompany.in` for the sign-in screen. Also open the other website to confirm it is still fine.
+
+From here on, continue with Part 6. When updating later (Part 10), the same commands work. Nothing in nginx needs to change.
 
 ---
 
