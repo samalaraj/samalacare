@@ -1,0 +1,21 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'com.samalacare.ai'
+version = '0.1.0'
+
+android {
+  namespace "com.samalacare.ai"
+  defaultConfig {
+    versionCode 1
+    versionName "0.1.0"
+  }
+}
+
+dependencies {
+  // Google LiteRT-LM runs Gemma on the phone. Change the version in gradle.properties (litertlmVersion) if needed.
+  implementation "com.google.ai.edge.litertlm:litertlm-android:${project.findProperty('litertlmVersion') ?: 'latest.release'}"
+  implementation "org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0"
+}
