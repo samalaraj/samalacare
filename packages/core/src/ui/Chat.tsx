@@ -51,7 +51,7 @@ export function Chat({
             testID={`${testID}-input`}
             value={text}
             onChangeText={setText}
-            placeholder={listen.listening ? 'Listening…' : placeholder}
+            placeholder={listen.listening ? 'Listening… tap ■ when you finish' : placeholder}
             placeholderTextColor={colors.mut}
             onSubmitEditing={() => submit(text, false)}
             returnKeyType="send"

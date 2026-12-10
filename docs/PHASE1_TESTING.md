@@ -4,12 +4,15 @@ Use this as a checklist with Ram. Note anything that feels wrong, confusing or s
 
 You need: the server running in demo mode (codes show on screen), one parent phone or browser, and if possible Ram's phone and a second family member.
 
-## 1. Sign in (parent)
+## 1. Sign up and log in (parent)
 
-- [ ] Open the app (or the website). Enter your mobile number. The code shows on screen in demo mode. Enter it.
-- [ ] You're asked for a backup email. Try "Skip for now". (A reminder comes back after a week.)
-- [ ] Close the app and open it again. You are still signed in.
-- [ ] Try signing in with an email address instead, in a browser.
+- [ ] First time you open the app, it asks who will use this device. Choose "I look after someone".
+- [ ] Tap "I'm new: sign up", enter your mobile number and the code (in demo mode the code shows on screen).
+- [ ] Make a 4 to 6 digit PIN. Then the backup email question: try "Skip for now".
+- [ ] Close the app and open it again. You are still logged in.
+- [ ] More, then "Log out of this device". The app says "Welcome back" and remembers your number. Log in with your PIN.
+- [ ] Open the website in a different browser. Log in with your number and PIN. You go straight to the home screen, with no setup questions again.
+- [ ] "Forgot your PIN? Get a code instead" lets you make a new PIN.
 
 ## 2. Setting up, as a conversation
 
@@ -29,7 +32,7 @@ You need: the server running in demo mode (codes show on screen), one parent pho
 
 ## 4. Talk (voice logging)
 
-- [ ] Tap **Talk** and say what happened. For example: "He had lunch at 1.15 and was upset at the bus stop, music helped."
+- [ ] Tap **Talk** and say what happened. It keeps listening through pauses until you tap the square stop button. For example: "He had lunch at 1.15 and was upset at the bus stop, music helped."
 - [ ] The app shows what it heard and what it will save. Change anything, then save.
 - [ ] Routine items you mention give Ram his stars.
 - [ ] Try it with the phone in airplane mode. It should still work and save. Turn the internet back on and check the entry appears on the other parent's phone.
@@ -45,7 +48,7 @@ You need: the server running in demo mode (codes show on screen), one parent pho
 ## 6. Ram's own phone
 
 - [ ] On the parent app: **Care circle**, then **Set up Ram's phone**, then **Show a code**.
-- [ ] On Ram's phone: open the app and choose "This is Ram's own phone". Enter the code.
+- [ ] On Ram's phone: open the app and choose "Someone my family looks after". Enter the code.
 - [ ] Ram sees "now and next" in large, calm text.
 - [ ] Ram taps **Done**. A success card and a star appear. The parent sees it.
 - [ ] Ram taps **I need help**. The parents get an alert.

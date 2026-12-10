@@ -9,6 +9,9 @@ public record EmailRequest(string Email);
 public record EmailVerifyRequest(string Email, string Code);
 public record PairRequest(string Code, string? DeviceLabel);
 public record MeUpdate(string? DisplayName, bool? SkipBackup);
+public record LookupRequest(string Kind, string Value);
+public record PinLoginRequest(string Kind, string Value, string Pin, string? DeviceLabel);
+public record PinSetRequest(string Pin);
 
 public static class AuthEndpoints
 {
@@ -62,6 +65,43 @@ public static class AuthEndpoints
 
             var token = await sessions.CreateAsync(personId!, req.DeviceLabel);
             return Results.Ok(new { session_token = token, is_new = isNew, person = await MeAsync(db, personId!) });
+        });
+
+        // Log in: is there an account for this number or email, and does it have a PIN?
+        app.MapPost("/api/auth/lookup", async (LookupRequest req, Db db, PinService pins) =>
+        {
+            var (kind, value) = Normalise(req.Kind, req.Value);
+            if (value is null)
+                return Results.BadRequest(new { error = kind == "email" ? "That email address doesn't look right." : "That mobile number doesn't look right." });
+            await using var c = await db.OpenAsync();
+            var personId = await c.ExecuteScalarAsync<string?>(
+                "SELECT person_id FROM sign_in_method WHERE kind=@kind AND value=@value AND removed_at IS NULL", new { kind, value });
+            return Results.Ok(new { exists = personId is not null, has_pin = personId is not null && await pins.HasPinAsync(personId) });
+        });
+
+        // Log in with the PIN instead of a code.
+        app.MapPost("/api/auth/pin", async (PinLoginRequest req, Db db, PinService pins, SessionService sessions) =>
+        {
+            var (kind, value) = Normalise(req.Kind, req.Value);
+            if (value is null) return Results.BadRequest(new { error = "That doesn't look right. Check it and try again." });
+            await using var c = await db.OpenAsync();
+            var personId = await c.ExecuteScalarAsync<string?>(
+                "SELECT person_id FROM sign_in_method WHERE kind=@kind AND value=@value AND removed_at IS NULL", new { kind, value });
+            if (personId is null) return Results.BadRequest(new { error = "No account found. Tap Sign up to make one." });
+            var problem = await pins.CheckAsync(personId, req.Pin ?? "");
+            if (problem is not null) return Results.BadRequest(new { error = problem });
+            var token = await sessions.CreateAsync(personId, req.DeviceLabel);
+            return Results.Ok(new { session_token = token, is_new = false, person = await MeAsync(db, personId) });
+        });
+
+        // Set or change your PIN (you must be signed in).
+        app.MapPost("/api/me/pin", async (PinSetRequest req, HttpContext ctx, SessionService sessions, PinService pins, Db db) =>
+        {
+            var personId = await sessions.PersonAsync(ctx);
+            if (personId is null) return Results.Unauthorized();
+            if (!PinService.Valid(req.Pin)) return Results.BadRequest(new { error = "Please choose 4 to 6 numbers." });
+            await pins.SetAsync(personId, req.Pin);
+            return Results.Ok(await MeAsync(db, personId));
         });
 
         // Short-lived token that lets this device sync through PowerSync.
@@ -171,6 +211,9 @@ public static class AuthEndpoints
         var methods = (await c.QueryAsync<(string Kind, string Value, bool IsBackup)>(
             "SELECT kind, value, is_backup FROM sign_in_method WHERE person_id=@personId AND removed_at IS NULL ORDER BY verified_at", new { personId }))
             .Select(m => new { kind = m.Kind, masked = OtpService.Mask(m.Kind, m.Value), is_backup = m.IsBackup });
-        return new { id = p.Id, person_code = p.PersonCode, display_name = p.DisplayName, kind = p.Kind, backup_email = p.BackupEmail, sign_in_methods = methods };
+        var hasCircle = await c.ExecuteScalarAsync<bool>(
+            "SELECT EXISTS(SELECT 1 FROM membership WHERE person_id=@personId AND status='active')", new { personId });
+        var hasPin = await c.ExecuteScalarAsync<bool>("SELECT EXISTS(SELECT 1 FROM person_pin WHERE person_id=@personId)", new { personId });
+        return new { id = p.Id, person_code = p.PersonCode, display_name = p.DisplayName, kind = p.Kind, backup_email = p.BackupEmail, sign_in_methods = methods, has_circle = hasCircle, has_pin = hasPin };
     }
 }

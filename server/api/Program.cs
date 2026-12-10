@@ -13,6 +13,7 @@ builder.Services.AddSingleton<Db>();
 builder.Services.AddSingleton<SigningKeys>();
 builder.Services.AddSingleton<OtpService>();
 builder.Services.AddSingleton<SessionService>();
+builder.Services.AddSingleton<PinService>();
 builder.Services.AddSingleton<SmsSender>();
 builder.Services.AddSingleton<EmailSender>();
 builder.Services.AddSingleton<AlertService>();

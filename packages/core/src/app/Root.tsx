@@ -12,7 +12,7 @@ import { ParentHome } from '../screens/ParentHome';
 import { Talk } from '../screens/Talk';
 import { Sos } from '../screens/Sos';
 import { RamApp } from '../screens/RamApp';
-import { AddFamily, CircleTab, MoreTab, RamConsent, RamPhone, RamTab, Timeline } from '../screens/Tabs';
+import { AddFamily, ChangePin, CircleTab, MoreTab, RamConsent, RamPhone, RamTab, Timeline } from '../screens/Tabs';
 import { EditCalmPlan, EditProfile, EditReward, EditRoutine } from '../screens/Edit';
 
 function Loading({ text = 'Getting things ready…' }: { text?: string }) {
@@ -29,6 +29,8 @@ function Signed() {
   const c = useCircle();
   if (session?.mode === 'ram') return <RamApp />;
   if (c.loading) return <Loading />;
+  // Already part of a family on the server: wait for it to arrive on this device, never start setup again.
+  if (!c.circleId && session?.person.has_circle) return <Loading text={"Bringing your family's information to this device…\nThe first time on a new device this needs the internet."} />;
   if (!c.circleId) return <Onboarding />;
   return <ParentShell />;
 }
@@ -48,6 +50,7 @@ function ParentShell() {
     case 'addFamily': return <Wrap><AddFamily /></Wrap>;
     case 'ramPhone': return <Wrap><RamPhone /></Wrap>;
     case 'ramConsent': return <Wrap><RamConsent /></Wrap>;
+    case 'pin': return <Wrap><ChangePin /></Wrap>;
     case 'editProfile': return <Wrap><EditProfile /></Wrap>;
     case 'editRoutine': return <Wrap><EditRoutine /></Wrap>;
     case 'editCalmPlan': return <Wrap><EditCalmPlan /></Wrap>;

@@ -153,7 +153,25 @@ function MyStars({ onBack, list, done, stars, goal, reward, total }: { onBack: (
       ))}
       <T small mut>Grey star: not yet. Stars are never taken away. {total} stars so far.</T>
       <Button big label="Back" onPress={onBack} />
+      <Gap h={40} />
+      <LeaveDevice />
     </Screen>
+  );
+}
+
+/** A quiet way for an adult to log this device out (two taps, so it isn't pressed by accident). */
+function LeaveDevice() {
+  const { signOut } = useApp();
+  const c = useCircle();
+  const [sure, setSure] = useState(false);
+  return sure ? (
+    <>
+      <T small mut center>This removes {c.ramName}'s screen from this device. A new code is needed to link it again.</T>
+      <Button testID="ram-sign-out" variant="secondary" label="Yes, log out this device" onPress={signOut} />
+      <Button variant="ghost" label="Cancel" onPress={() => setSure(false)} />
+    </>
+  ) : (
+    <Button testID="ram-sign-out-ask" variant="ghost" label={`Not ${c.ramName}'s device? Log out`} onPress={() => setSure(true)} />
   );
 }
 

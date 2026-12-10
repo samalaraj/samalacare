@@ -51,25 +51,67 @@ function makeServices(): PlatformServices {
       async available() { return speechRecognition() !== null; },
       async start(h: SpeechHandlers) {
         const Rec = speechRecognition();
-        if (!Rec) throw new Error('Voice is not available in this browser. Please type instead, or use Chrome.');
-        const r = new Rec();
-        r.lang = 'en-IN';
-        r.interimResults = true;
-        r.continuous = false;
-        r.maxAlternatives = 1;
-        let finalText = '';
-        r.onresult = (e) => {
-          let interim = '';
-          for (let i = e.resultIndex; i < e.results.length; i++) {
-            const res = e.results[i];
-            if (res.isFinal) finalText += res[0].transcript; else interim += res[0].transcript;
-          }
-          if (interim) h.onPartial?.(finalText + interim);
+        if (!Rec) throw new Error('Voice is not available in this browser. Please type instead, or use Chrome or Edge.');
+        // Keeps listening until the person taps stop. Browsers end a session after a pause,
+        // so we quietly start a new one and keep everything heard so far.
+        let committed = '';
+        let sessionFinal = '';
+        let interim = '';
+        let stopped = false;
+        let finished = false;
+        let fatal: string | null = null;
+        let current: SR | null = null;
+        const startedAt = Date.now();
+        const join = (...parts: string[]) => parts.map((x) => x.trim()).filter(Boolean).join(' ');
+        const finish = () => {
+          if (finished) return;
+          finished = true;
+          const text = join(committed, sessionFinal, interim);
+          if (text) h.onFinal(text);
+          else if (fatal) h.onError?.(fatal);
+          h.onEnd?.();
         };
-        r.onerror = (e) => h.onError?.(e.error === 'not-allowed' ? 'Please allow the microphone, or type instead.' : e.error === 'no-speech' ? "I didn't hear anything. Try again, or type." : 'Voice stopped. You can type instead.');
-        r.onend = () => { if (finalText.trim()) h.onFinal(finalText.trim()); h.onEnd?.(); };
-        r.start();
-        return () => r.stop();
+        const begin = () => {
+          sessionFinal = ''; interim = '';
+          const r = new Rec();
+          r.lang = 'en-IN';
+          r.interimResults = true;
+          // Phone browsers repeat words in continuous mode, so there we restart after each phrase instead.
+          r.continuous = !isMobile();
+          r.maxAlternatives = 1;
+          r.onresult = (e) => {
+            let fin = '';
+            let mid = '';
+            for (let i = 0; i < e.results.length; i++) {
+              const res = e.results[i];
+              if (res.isFinal) fin += ' ' + res[0].transcript; else mid += ' ' + res[0].transcript;
+            }
+            sessionFinal = fin; interim = mid;
+            h.onPartial?.(join(committed, sessionFinal, interim));
+          };
+          r.onerror = (e) => {
+            if (e.error === 'no-speech' || e.error === 'aborted') return; // just a pause
+            fatal = e.error === 'not-allowed' || e.error === 'service-not-allowed'
+              ? 'Please allow the microphone for this site (the icon in the address bar), or type instead.'
+              : e.error === 'network' ? 'Voice needs the internet in this browser. You can type instead.'
+              : `Voice stopped (${e.error}). You can type instead.`;
+          };
+          r.onend = () => {
+            committed = join(committed, sessionFinal, interim);
+            sessionFinal = ''; interim = '';
+            if (!stopped && !fatal && Date.now() - startedAt < 10 * 60_000) {
+              try { begin(); } catch { finish(); }
+            } else finish();
+          };
+          current = r;
+          r.start();
+        };
+        begin();
+        return () => {
+          stopped = true;
+          try { current?.stop(); } catch { finish(); }
+          setTimeout(finish, 1500);
+        };
       },
       say(text) {
         if (!('speechSynthesis' in window)) return;

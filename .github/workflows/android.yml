@@ -59,6 +59,17 @@ jobs:
       - name: Build the APK
         working-directory: apps/mobile/android
         run: ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a,armeabi-v7a
+      - name: Check the small AI part is inside the app
+        continue-on-error: true
+        run: |
+          APK=apps/mobile/android/app/build/outputs/apk/release/app-release.apk
+          LIST=$(find apps/mobile/android node_modules/expo -name 'ExpoModulesPackageList.*' 2>/dev/null | grep -v '/src/main/' | head -1)
+          echo "::notice title=Module list::$LIST: $(grep -o 'samalacare[A-Za-z.]*\|SamalaAi[A-Za-z]*' "$LIST" 2>/dev/null | sort -u | tr '\n' ' ')"
+          echo "::notice title=Native libraries::$(unzip -l $APK | grep -o 'lib/arm64-v8a/[^ ]*' | grep -i 'litert\|llm\|gemma' | tr '\n' ' ')"
+          DEXDUMP=$(ls $ANDROID_HOME/build-tools/*/dexdump | tail -1)
+          mkdir -p /tmp/apk && unzip -o -q $APK 'classes*.dex' -d /tmp/apk
+          FOUND=$(for d in /tmp/apk/classes*.dex; do $DEXDUMP $d 2>/dev/null | grep -o "Lcom/samalacare/ai/[A-Za-z]*;\|Lcom/google/ai/edge/litertlm/Engine;" ; done | sort -u | tr '\n' ' ')
+          echo "::notice title=AI classes in app::$FOUND"
       - name: Name the file
         run: |
           mkdir -p dist

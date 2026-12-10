@@ -142,7 +142,7 @@ export function Talk() {
                 <View style={{ transform: [{ scale: 1.5 }], margin: 20 }}>
                   <MicButton testID="talk-mic" listening={listen.listening} onPress={() => (listen.listening ? listen.stop() : listen.start(understand))} />
                 </View>
-                <T mut>{listen.listening ? 'Listening… tap to stop' : 'Tap and talk'}</T>
+                <T mut>{listen.listening ? 'Listening. Take your time, and tap ■ when you finish.' : 'Tap and talk'}</T>
                 {listen.partial ? <T style={{ fontStyle: 'italic' }}>{listen.partial}…</T> : null}
               </View>
             ) : (

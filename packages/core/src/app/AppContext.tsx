@@ -79,6 +79,12 @@ export function AppProvider({ services, children, loading }: { services: Platfor
         const s = JSON.parse(raw) as Session;
         setSession(s);
         await openFor(s);
+        // Refresh the account details in the background (works offline: the saved copy is used).
+        new Api(s.serverUrl, () => s.token).me().then(async (person) => {
+          const next = { ...s, person: { ...s.person, ...person } };
+          setSession(next);
+          await services.storage.set(SESSION_KEY, JSON.stringify(next));
+        }).catch(() => undefined);
       }
       setReady(true);
     })();

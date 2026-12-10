@@ -8,6 +8,9 @@ export interface MePerson {
   kind: 'adult' | 'ram';
   backup_email: string | null;
   sign_in_methods?: Array<{ kind: string; masked: string; is_backup: boolean }>;
+  /** Already belongs to a care circle (so a new device should wait for it to sync, not start setup). */
+  has_circle?: boolean;
+  has_pin?: boolean;
 }
 
 export class ApiError extends Error {
@@ -45,6 +48,13 @@ export class Api {
   verifySignIn(kind: 'mobile' | 'email', value: string, code: string, deviceLabel: string) {
     return this.call<{ session_token: string; is_new: boolean; person: MePerson }>('/api/auth/verify', { kind, value, code, device_label: deviceLabel });
   }
+  lookup(kind: 'mobile' | 'email', value: string) {
+    return this.call<{ exists: boolean; has_pin: boolean }>('/api/auth/lookup', { kind, value });
+  }
+  pinLogin(kind: 'mobile' | 'email', value: string, pin: string, deviceLabel: string) {
+    return this.call<{ session_token: string; is_new: boolean; person: MePerson }>('/api/auth/pin', { kind, value, pin, device_label: deviceLabel });
+  }
+  setPin(pin: string) { return this.call<MePerson>('/api/me/pin', { pin }); }
   pair(code: string, deviceLabel: string) {
     return this.call<{ session_token: string; is_new: boolean; person: MePerson }>('/api/auth/pair', { code, device_label: deviceLabel });
   }

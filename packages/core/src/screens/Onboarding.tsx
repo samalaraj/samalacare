@@ -23,7 +23,8 @@ export function Onboarding() {
 
 function SetupChat({ say }: { say?: (t: string) => void }) {
   const { db, session, api, updateSession } = useApp();
-  const [step, setStep] = useState<Step>('name');
+  const knownName = session?.person.display_name?.trim() || '';
+  const [step, setStep] = useState<Step>(knownName ? 'about' : 'name');
   const [bubbles, setBubbles] = useState<Bubble[]>([]);
   const answers = useRef<{
     name: string; about?: AboutDraft; relation: string; ramConsent: 'yes' | 'later';
@@ -40,14 +41,15 @@ function SetupChat({ say }: { say?: (t: string) => void }) {
   const add = (b: Bubble) => setBubbles((x) => [...x, b]);
 
   useEffect(() => {
-    app("Lovely, you're in. I'll ask a few easy questions. Talk or type, whatever is easier.", 'First, what should I call you?');
+    if (knownName) app(`Welcome, ${knownName}. I'll ask a few easy questions. Talk or type, whatever is easier.`, 'Who are we caring for together? Tell me their name, age, and a little about them.');
+    else app("Lovely, you're in. I'll ask a few easy questions. Talk or type, whatever is easier.", 'First, what should I call you?');
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const replies: Record<Step, string[] | undefined> = {
     name: undefined, about: undefined,
     aboutCheck: ['Looks right', 'Fix something'],
-    guardian: ['Yes, I am his father', 'Yes, I am his mother', 'Yes, I am the guardian'],
+    guardian: [`Yes, I am ${pron()} father`, `Yes, I am ${pron()} mother`, 'Yes, I am the guardian'],
     ramConsent: ['Yes', 'Later, with pictures'],
     routine: undefined,
     routineCheck: ['Save routine', 'Change something'],

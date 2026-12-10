@@ -36,12 +36,24 @@ async function databaseKey(personId: string) {
 const MODEL_FILE = `${FileSystem.documentDirectory ?? ''}samalacare-model.litertlm`;
 
 function makeAi(): OnDeviceAi | undefined {
-  if (Platform.OS !== 'android' || !SamalaAi) return undefined;
+  if (Platform.OS !== 'android') return undefined;
+  if (!SamalaAi) {
+    // Show the card anyway, so a missing AI part is visible rather than silently hidden.
+    const missing = async () => { throw new Error('The small AI is not available in this version of the app.'); };
+    return {
+      async supported() { return { ok: false, ramGb: 0, reason: 'The small AI part did not load in this version of the app (code: no-module). Talk still works with the built-in reader.' }; },
+      async status() { return 'missing'; },
+      download: missing, remove: missing, generate: missing,
+    } as OnDeviceAi;
+  }
   const ai = SamalaAi;
   let downloading = false;
   return {
     async supported() {
-      const info = ai.deviceInfo();
+      let info: ReturnType<typeof ai.deviceInfo>;
+      try { info = ai.deviceInfo(); } catch (e) {
+        return { ok: false, ramGb: 0, reason: `The small AI could not start on this phone (${e instanceof Error ? e.message : 'unknown'}).` };
+      }
       return info.supported
         ? { ok: true, ramGb: info.ramGb }
         : { ok: false, ramGb: info.ramGb, reason: `This phone has about ${Math.round(info.ramGb)} GB of memory. The small AI needs about 6 GB. Talk still works: it is sorted by the built-in reader.` };
@@ -110,34 +122,76 @@ function makeServices(): PlatformServices {
       },
       async start(h: SpeechHandlers) {
         const perm = await ExpoSpeechRecognitionModule.requestPermissionsAsync();
-        if (!perm.granted) throw new Error('Please allow the microphone in Settings, or type instead.');
-        let finalText = '';
+        if (!perm.granted) throw new Error('Please allow the microphone for SamalaCare in your phone Settings, or type instead.');
+        // Keeps listening until the person taps stop. Phones end a listening session after a pause,
+        // so we quietly start a new one and keep everything heard so far.
+        let committed = '';  // text from finished sessions
+        let segment = '';    // final text from the current session
+        let interim = '';
+        let stopped = false;
+        let finished = false;
+        let lang = 'en-IN';
+        let fatal: string | null = null;
+        const startedAt = Date.now();
+        const join = (...parts: string[]) => parts.map((x) => x.trim()).filter(Boolean).join(' ');
+        const finish = () => {
+          if (finished) return;
+          finished = true;
+          subs.forEach((x) => x.remove());
+          const text = join(committed, segment, interim);
+          if (text) h.onFinal(text);
+          else if (fatal) h.onError?.(fatal);
+          h.onEnd?.();
+        };
+        const begin = () => {
+          segment = ''; interim = '';
+          ExpoSpeechRecognitionModule.start({
+            lang,
+            interimResults: true,
+            continuous: true,
+            addsPunctuation: true,
+            // Uses the phone's normal speech service; it works offline when the phone has the language downloaded.
+            requiresOnDeviceRecognition: false,
+          });
+        };
         const subs = [
           ExpoSpeechRecognitionModule.addListener('result', (e) => {
             const t = e.results[0]?.transcript ?? '';
-            if (e.isFinal) finalText = t; else h.onPartial?.(t);
+            if (e.isFinal) {
+              // Android sends each finished phrase on its own; iPhone sends the whole session so far.
+              segment = Platform.OS === 'ios' ? t : join(segment, t);
+              interim = '';
+            } else {
+              interim = t;
+            }
+            h.onPartial?.(Platform.OS === 'ios' ? join(committed, interim || segment) : join(committed, segment, interim));
           }),
           ExpoSpeechRecognitionModule.addListener('error', (e) => {
-            if (e.error === 'no-speech') h.onError?.("I didn't hear anything. Try again, or type.");
-            else if (e.error !== 'aborted') h.onError?.('Voice stopped. You can type instead.');
+            if (e.error === 'no-speech' || e.error === 'speech-timeout' || e.error === 'aborted') return; // just a pause
+            if (e.error === 'language-not-supported' && lang !== 'en-US') { lang = 'en-US'; return; }
+            if (e.error === 'not-allowed') fatal = 'Please allow the microphone for SamalaCare in your phone Settings, or type instead.';
+            else if (e.error === 'busy') return;
+            else fatal = `Voice stopped (${e.error}). You can type instead.`;
           }),
           ExpoSpeechRecognitionModule.addListener('end', () => {
-            subs.forEach((s) => s.remove());
-            if (finalText.trim()) h.onFinal(finalText.trim());
-            h.onEnd?.();
+            if (Platform.OS === 'ios') committed = join(committed, segment || interim);
+            else committed = join(committed, segment, interim);
+            segment = ''; interim = '';
+            // Start again after a pause, unless the person tapped stop (or 10 minutes passed).
+            if (!stopped && !fatal && Date.now() - startedAt < 10 * 60_000) {
+              setTimeout(() => { if (!stopped) { try { begin(); } catch { finish(); } } else finish(); }, 250);
+            } else {
+              finish();
+            }
           }),
         ];
-        // On-device first (works offline); Android and iPhone fall back to their own service when needed.
-        let onDevice = false;
-        try { onDevice = ExpoSpeechRecognitionModule.supportsOnDeviceRecognition(); } catch { /* older phones */ }
-        ExpoSpeechRecognitionModule.start({
-          lang: 'en-IN',
-          interimResults: true,
-          continuous: false,
-          addsPunctuation: true,
-          requiresOnDeviceRecognition: onDevice,
-        });
-        return () => ExpoSpeechRecognitionModule.stop();
+        begin();
+        return () => {
+          stopped = true;
+          try { ExpoSpeechRecognitionModule.stop(); } catch { finish(); }
+          // If the phone doesn't send "end" (for example between sessions), finish anyway.
+          setTimeout(finish, 1500);
+        };
       },
       say(text) { Speech.stop(); Speech.speak(text, { language: 'en-IN', rate: 0.95 }); },
       stopSaying() { Speech.stop(); },

@@ -128,7 +128,7 @@ export function CircleTab() {
         </Card>
       ))}
       {isOwner ? <Button testID="add-family" label="Add family member" icon="➕" onPress={() => go('addFamily')} /> : null}
-      <Button testID="setup-ram-phone" variant="secondary" label="Set up Ram's phone" icon="📱" onPress={() => go('ramPhone')} />
+      <Button testID="setup-ram-phone" variant="secondary" label={`Set up ${c.ramName}'s phone`} icon="📱" onPress={() => go('ramPhone')} />
       <Notice>Caregivers, therapists and centres join in the next phase, with their own shift-time view.</Notice>
     </Screen>
   );
@@ -185,7 +185,7 @@ export function RamPhone() {
       <Row><Button variant="ghost" label="‹ Back" onPress={back} /></Row>
       <T title>Set up {c.ramName}'s phone</T>
       <T>1. Install SamalaCare on {c.ramName}'s phone.</T>
-      <T>2. Open it and tap "This is Ram's own phone".</T>
+      <T>2. Open it and tap "Someone my family looks after".</T>
       <T>3. Type the code below. It works for 15 minutes.</T>
       {code ? (
         <Card style={{ alignItems: 'center' }} testID="pair-code-card"><T style={{ fontSize: 40, letterSpacing: 10 }} bold>{code}</T></Card>
@@ -243,8 +243,10 @@ export function MoreTab() {
         {methods.filter((m) => !m.is_backup).map((m) => <T key={m.masked}>{m.kind === 'mobile' ? 'Mobile' : 'Email'}: {m.masked}</T>)}
         <T>Backup email: {c.me?.backup_email ?? session?.person.backup_email ?? 'not added'}</T>
         <T small mut>Person ID {c.me?.person_code ?? session?.person.person_code} · never changes</T>
-        <T small mut>Ram's record belongs to this ID, not to a phone number.</T>
+        <T small mut>{c.ramName}'s record belongs to this ID, not to a phone number.</T>
         {!(c.me?.backup_email ?? session?.person.backup_email) ? <Button variant="ghost" label="Add a backup email" onPress={() => go('backup')} /> : null}
+        <Button testID="change-pin" variant="ghost" label={session?.person.has_pin ? 'Change my PIN' : 'Make a PIN for quick log-in'} onPress={() => go('pin')} />
+        <Button testID="sign-out-top" variant="secondary" icon="🚪" label="Log out of this device" onPress={signOut} />
       </Card>
 
       <Card>
@@ -266,7 +268,7 @@ export function MoreTab() {
         <T small>SamalaCare holds your family's own know-how about {c.ramName}. It gives no medical advice and is not a medical service.</T>
         <T small>For a copy of your data, or to delete it, email the SamalaCare support team.</T>
       </Card>
-      <Button testID="sign-out" variant="secondary" label="Sign out of this device" onPress={signOut} />
+      <Button testID="sign-out" variant="secondary" label="Log out of this device" onPress={signOut} />
       <T small mut center>SamalaCare · phase 1</T>
     </Screen>
   );
@@ -304,3 +306,45 @@ function AiCard() {
 }
 
 export { Gap };
+
+// ---------- PIN ----------
+
+export function ChangePin() {
+  const { api, back, session, updateSession } = useApp();
+  const [pin, setPin] = useState('');
+  const [pin2, setPin2] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [done, setDone] = useState(false);
+  const digits = (t: string) => t.replace(/\D/g, '').slice(0, 6);
+  const style = { fontSize: 28, letterSpacing: 10, textAlign: 'center' as const };
+  const save = async () => {
+    if (pin !== pin2) { setError("The two PINs don't match. Please type them again."); setPin(''); setPin2(''); return; }
+    setBusy(true); setError(null);
+    try {
+      const person = await api.setPin(pin);
+      if (session) await updateSession({ person: { ...session.person, ...person } });
+      setDone(true);
+    } catch (e) { setError(e instanceof Error ? e.message : 'Something went wrong. Please try again.'); } finally { setBusy(false); }
+  };
+  return (
+    <Screen>
+      <Row><Button variant="ghost" label="‹ Back" onPress={back} /></Row>
+      <T title>{session?.person.has_pin ? 'Change my PIN' : 'Make a PIN'}</T>
+      {done ? (
+        <>
+          <Card tint={colors.okTint}><T style={{ color: colors.ok }}>Your PIN is saved. Next time, log in with your number and this PIN.</T></Card>
+          <Button label="Done" onPress={back} />
+        </>
+      ) : (
+        <>
+          <T mut>Choose 4 to 6 numbers. You use it with your mobile number or email to log in on any phone or computer.</T>
+          <Field testID="new-pin" label="New PIN" value={pin} onChangeText={(t) => setPin(digits(t))} keyboardType="number-pad" secureTextEntry maxLength={6} style={style} />
+          <Field testID="new-pin-2" label="Type it again" value={pin2} onChangeText={(t) => setPin2(digits(t))} keyboardType="number-pad" secureTextEntry maxLength={6} style={style} onSubmitEditing={save} />
+          {error ? <Notice tone="warn">{error}</Notice> : null}
+          <Button testID="save-pin" label="Save PIN" busy={busy} disabled={pin.length < 4 || pin2.length < 4} onPress={save} />
+        </>
+      )}
+    </Screen>
+  );
+}
