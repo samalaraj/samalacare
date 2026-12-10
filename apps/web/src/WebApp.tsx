@@ -4,6 +4,7 @@ import React, { useMemo } from 'react';
 import { View } from 'react-native';
 import { PowerSyncDatabase } from '@powersync/web';
 import { AppSchema, PlatformServices, SamalaApp, SpeechHandlers } from '@samalacare/core';
+import { makeWebAi } from './webAi';
 
 // Browser versions of the few platform pieces. Everything else is shared with the phone app.
 
@@ -24,7 +25,9 @@ const isMobile = () => /Android|iPhone|iPad/i.test(navigator.userAgent);
 
 function makeServices(): PlatformServices {
   const dbs = new Map<string, PowerSyncDatabase>();
+  const serverUrl = process.env.NEXT_PUBLIC_SERVER_URL || window.location.origin;
   return {
+    ai: makeWebAi(() => serverUrl),
     platform: 'web',
     // The browser app is served by the same server as the API.
     defaultServerUrl: process.env.NEXT_PUBLIC_SERVER_URL || window.location.origin,

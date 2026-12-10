@@ -13,4 +13,7 @@ cpSync(path.join(ps, 'dist', 'worker'), 'public/@powersync', { recursive: true }
 mkdirSync('public/fonts', { recursive: true });
 for (const w of ['400', '700'])
   cpSync(path.join(fonts, 'files', `atkinson-hyperlegible-latin-${w}-normal.woff2`), `public/fonts/atkinson-${w}.woff2`);
-console.log('Copied PowerSync workers and fonts to public/');
+// The small AI in the browser (MediaPipe GenAI, runs Gemma on the computer's graphics chip via WebGPU).
+const genai = pkgDir('@mediapipe/tasks-genai', '@mediapipe/tasks-genai');
+cpSync(path.join(genai, 'wasm'), 'public/mediapipe-genai', { recursive: true });
+console.log('Copied PowerSync workers, fonts and the AI runtime to public/');

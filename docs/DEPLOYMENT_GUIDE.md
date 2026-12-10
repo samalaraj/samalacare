@@ -188,19 +188,27 @@ From here on, continue with Part 6. When updating later (Part 10), the same comm
 
 ---
 
-## Part 6. The small AI model (optional, Android only in phase 1)
+## Part 6. The small AI model (optional)
 
-The app understands what you say with a built-in reader that always works. On newer Android phones (about 6 GB memory or more, Android 11 or later) it can also use a small AI, Google's **Gemma 3 1B**, which runs on the phone itself, works offline and is free.
+The app understands what you say with a built-in reader that always works. It can also use a small AI, Google's **Gemma 3 1B**, which runs on the device itself, works offline and is free:
 
-The phone downloads the model from your server once, over Wi-Fi only (about 550 MB). To make it available:
+- **Android phones:** newer phones (about 6 GB memory or more, Android 11 or later).
+- **Browsers on a computer:** Chrome or Edge on a computer that supports WebGPU (most laptops from the last few years).
+- iPhone comes in a later phase.
+
+Each phone or browser downloads its model from your server once. The phone and browser versions are two different files:
+
+| For | File to download from Hugging Face | Save it on the server as | Size |
+|---|---|---|---|
+| Android | `gemma3-1b-it-int4.litertlm` | `deploy/models/samalacare-model.litertlm` | about 530 MB |
+| Browser | `gemma3-1b-it-int4-web.task` | `deploy/models/samalacare-model-web.task` | about 700 MB |
 
 1. Create a free account at https://huggingface.co and open https://huggingface.co/litert-community/Gemma3-1B-IT
 2. Click to **accept Google's Gemma terms** (needed once).
-3. Under **Files**, download the file that ends in `.litertlm` (choose the `q4` version, about 550 MB).
-4. Copy it to the server into `/opt/samalacare/deploy/models/` and rename it exactly `samalacare-model.litertlm`.
-   From your computer: `scp <downloaded-file>.litertlm azureuser@<IP>:/opt/samalacare/deploy/models/samalacare-model.litertlm`
+3. Under **Files**, download the two files above, and copy them to the server into `/opt/samalacare/deploy/models/` with the exact new names.
+   From your computer: `scp gemma3-1b-it-int4-web.task azureuser@<IP>:/opt/samalacare/deploy/models/samalacare-model-web.task`
 
-No restart is needed. In the app, go to **More**, then **Small AI on this phone**, and tap **Download**.
+No restart is needed. In the app, go to **More**, then **Small AI on this phone** (or **Small AI in this browser**), and tap **Download**.
 
 If you skip this step, everything still works with the built-in reader.
 

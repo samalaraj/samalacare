@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { useStatus } from '@powersync/react';
 import { useApp, useCircle } from '../app/AppContext';
@@ -28,6 +28,8 @@ export function Talk() {
   const [error, setError] = useState<string | null>(null);
   const [routine, setRoutine] = useState<RoutineItem[]>([]);
   const ram = c.ramName;
+  // Start loading the small AI as soon as Talk opens, so it is ready when you finish speaking.
+  useEffect(() => { if (settings.aiEnabled) services.ai?.warmUp?.(); }, [services, settings.aiEnabled]);
 
   const understand = async (text: string) => {
     setSaid(text);
@@ -126,7 +128,7 @@ export function Talk() {
                 </Row>
               </Card>
             ))}
-            <T small mut>{by === 'ai' ? 'Sorted by the small AI on this phone.' : 'Sorted on this phone. Nothing left the phone.'}</T>
+            <T small mut>{`${by === 'ai' ? 'Sorted by the small AI' : 'Sorted by the built-in reader'} on this ${services.platform === 'web' ? 'computer' : 'phone'}. Nothing left the ${services.platform === 'web' ? 'computer' : 'phone'}.`}</T>
             {error ? <Notice tone="warn">{error}</Notice> : null}
             <Button testID="talk-save" label="Save" busy={busy} disabled={!entries.length} onPress={save} />
             <Button variant="ghost" label="Change what I said" onPress={() => { setEntries(null); setTyping(true); }} />

@@ -293,9 +293,13 @@ function AiCard() {
   };
   return (
     <Card>
-      <Label>Small AI on this phone</Label>
-      {state === 'unsupported' ? <T small>{reason ?? 'This phone is not strong enough for the small AI. Talk still works: it is sorted by the built-in reader.'}</T> : null}
-      {state === 'missing' ? <><T small>Download once, over Wi-Fi (about 550 MB). Then it works with no internet.</T><Button label="Download on Wi-Fi" variant="secondary" onPress={download} /></> : null}
+      <Label>{services.platform === 'web' ? 'Small AI in this browser' : 'Small AI on this phone'}</Label>
+      {state === 'unsupported' ? <T small>{reason ?? 'This device is not strong enough for the small AI. Talk still works: it is sorted by the built-in reader.'}</T> : null}
+      {state === 'missing' ? (
+        services.platform === 'web'
+          ? <><T small>Download once ({ai.downloadLabel ?? 'about 700 MB'}). It stays in this browser and then works with no internet. Best on a computer with Chrome or Edge.</T><Button testID="ai-download" label="Download the small AI" variant="secondary" onPress={download} /></>
+          : <><T small>Download once, over Wi-Fi ({ai.downloadLabel ?? 'about 550 MB'}). Then it works with no internet.</T><Button testID="ai-download" label="Download on Wi-Fi" variant="secondary" onPress={download} /></>
+      ) : null}
       {state === 'downloading' ? <T small>Downloading… {Math.round(progress * 100)}%</T> : null}
       {state === 'ready' ? <Row><T style={{ flex: 1 }}>Use the small AI for talk</T><Switch value={settings.aiEnabled} onValueChange={(v) => setSetting('aiEnabled', v)} /></Row> : null}
       {reason && state !== 'unsupported' ? <T small style={{ color: colors.sos }}>{reason}</T> : null}

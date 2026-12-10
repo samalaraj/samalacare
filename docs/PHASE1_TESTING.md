@@ -65,16 +65,16 @@ You need: the server running in demo mode (codes show on screen), one parent pho
 
 - [ ] Do a few of the steps above in a browser on a computer. Everything should be there, the same as on the phone.
 
-## 9. The small AI (Android only, optional)
+## 9. The small AI (Android, and Chrome or Edge on a computer)
 
-- [ ] **More**, then **Small AI on this phone**. If your phone can run it, tap **Download on Wi-Fi**.
-- [ ] Try Talk again with a longer, messier sentence. Compare with what the built-in reader understood.
+- [ ] **More**, then **Small AI on this phone** (or **in this browser**). If your device can run it, tap **Download**.
+- [ ] Try Talk again with a longer, messier sentence. Under what was heard, it says whether the small AI or the built-in reader sorted it.
 
 ## Known limits in phase 1
 
 These are planned for later phases. Please don't report them as faults, but do tell us if one matters more than we think.
 
-- The small AI on the phone works on Android only. iPhone uses the built-in reader (it works offline too).
+- The small AI works on Android and in Chrome or Edge on a computer. iPhone uses the built-in reader (it works offline too).
 - The sign-in code is not read from the SMS automatically. You type it in.
 - Changing your mobile number with the other parent's confirmation is not built yet.
 - SOS from the lock screen is not built yet.

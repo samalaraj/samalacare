@@ -62,4 +62,8 @@ export interface OnDeviceAi {
   remove(): Promise<void>;
   /** Runs one prompt and returns the model's text. */
   generate(prompt: string): Promise<string>;
+  /** Optional: start loading the model early (for example when Talk opens), so the first answer is quicker. */
+  warmUp?(): void;
+  /** How big the download is, for the settings card. */
+  downloadLabel?: string;
 }

@@ -1,10 +1,9 @@
 # SITE_ADDRESS is your domain normally (Caddy gets the https certificate itself).
 # Behind an existing nginx it is ":80" (plain http inside the server; nginx does https).
 {$SITE_ADDRESS} {
-	encode gzip
-
 	# The middle layer (.NET)
 	handle /api/* {
+		encode gzip
 		reverse_proxy api:8080
 	}
 	handle /.well-known/jwks.json {
@@ -19,7 +18,8 @@
 		}
 	}
 
-	# The on-phone AI model file (downloaded once by each phone, over Wi-Fi)
+	# The small AI model files (downloaded once by each phone or browser). Not compressed, so the
+	# download shows its progress.
 	handle_path /models/* {
 		root * /srv/models
 		file_server
@@ -27,6 +27,7 @@
 
 	# The browser app
 	handle {
+		encode gzip
 		root * /srv/web
 		try_files {path} {path}.html {path}/index.html /index.html
 		file_server
