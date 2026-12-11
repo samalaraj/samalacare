@@ -22,6 +22,7 @@ builder.Services.AddSingleton<AlertService>();
 builder.Services.AddSingleton<UploadHandler>();
 builder.Services.AddHttpClient();
 builder.Services.AddHostedService<ShiftService>();
+builder.Services.AddHostedService<CleanupService>();
 
 var origins = (builder.Configuration["App:AllowedOrigins"] ?? "")
     .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
@@ -56,6 +57,9 @@ app.MapGet("/.well-known/jwks.json", (SigningKeys keys) => Results.Json(keys.Jwk
 AuthEndpoints.Map(app);
 HelpEndpoints.Map(app);
 MediaEndpoints.Map(app);
+LocationEndpoints.Map(app);
+DeskEndpoints.Map(app);
+DeviceEndpoints.Map(app);
 app.MapPost("/api/sync/upload", UploadHandler.Endpoint);
 
 app.Run();

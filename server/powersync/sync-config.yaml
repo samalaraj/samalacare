@@ -7,6 +7,7 @@
 #   names of his people, his media, and events marked ram_visible (his stars, "Ram says", SOS state).
 # - Caregivers get Ram's day, calm plan, help card and media, their own notes and the family's
 #   replies to them, and only around their shift (the server turns on_shift on and off).
+# - Where Ram's phone is (last_location) goes to the family only.
 # - Centres and therapists get the help card, the calm plan, and their own sessions and replies.
 #
 # Changes to this file need a restart of the powersync container.
@@ -35,6 +36,9 @@ streams:
       - SELECT * FROM reward WHERE circle_id IN my_circles
       - SELECT * FROM help_card WHERE circle_id IN my_circles
       - SELECT * FROM media WHERE circle_id IN my_circles
+      - SELECT * FROM place WHERE circle_id IN my_circles
+      - SELECT * FROM last_location WHERE circle_id IN my_circles
+      - SELECT * FROM passport_line WHERE circle_id IN my_circles
       - SELECT * FROM event WHERE circle_id IN my_circles
 
   ram:
@@ -44,7 +48,8 @@ streams:
     queries:
       - SELECT * FROM circle WHERE id IN ram_circles
       - SELECT id, circle_id, person_id, role, display_name, relation, phone, status FROM membership WHERE circle_id IN ram_circles
-      - SELECT id, circle_id, name, age, loves, chimes, version FROM ram_profile WHERE circle_id IN ram_circles
+      - SELECT id, circle_id, name, age, loves, chimes, location_on, version FROM ram_profile WHERE circle_id IN ram_circles
+      - SELECT id, circle_id, name, lat, lng, radius_m, hours_from, hours_to, days, active FROM place WHERE circle_id IN ram_circles
       - SELECT * FROM routine_item WHERE circle_id IN ram_circles
       - SELECT * FROM calm_plan WHERE circle_id IN ram_circles
       - SELECT * FROM reward WHERE circle_id IN ram_circles

@@ -6,6 +6,7 @@ import { lockText, useHelpCard } from '../screens/Help';
 import { doneToday, todaysRoutine } from '../logic/day';
 import { minutesOf } from '../logic/parser';
 import { useMedia } from '../screens/Media';
+import { usePlaces } from '../screens/Places';
 
 /**
  * Keeps the phone's lock-screen card and gentle chimes in step with the family's data.
@@ -17,7 +18,8 @@ export function Background() {
   const isRam = session?.mode === 'ram';
   const h = useHelpCard(c.circleId, c.ramName);
   const d = useCircleData(c.circleId);
-  const prof = useQuery<{ chimes: number | null }>('SELECT chimes FROM ram_profile WHERE circle_id = ?', [c.circleId ?? '']);
+  const prof = useQuery<{ chimes: number | null; location_on: number | null }>('SELECT chimes, location_on FROM ram_profile WHERE circle_id = ?', [c.circleId ?? '']);
+  const places = usePlaces(c.circleId);
   const lock = services.lockScreen;
 
   // Ram's phone: his help card on the lock screen.
@@ -69,6 +71,20 @@ export function Background() {
     })();
     return () => { stop = true; };
   }, [mediaKey, services, session?.token, isRam, c.role]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Ram's phone: share location and watch the safe places, only when the family turned it on.
+  const loc = services.location;
+  const locOn = isRam && (prof.data[0]?.location_on ?? 0) === 1;
+  const placesKey = places.map((p) => `${p.id}:${p.lat}:${p.lng}:${p.radius_m}`).join('|');
+  const lastLoc = useRef('');
+  useEffect(() => {
+    if (!loc || !session || !isRam || prof.isLoading) return;
+    const key = `${locOn}|${placesKey}|${session.token}`;
+    if (lastLoc.current === key) return;
+    lastLoc.current = key;
+    if (locOn) loc.startSharing({ serverUrl: session.serverUrl, token: session.token, ramName: c.ramName, places: places.map((p) => ({ id: p.id, name: p.name, lat: p.lat, lng: p.lng, radius_m: p.radius_m })) });
+    else loc.stopSharing();
+  }, [loc, session?.token, isRam, locOn, placesKey, prof.isLoading]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return null;
 }

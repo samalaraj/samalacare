@@ -17,6 +17,7 @@ import { createAudioPlayer } from 'expo-audio';
 import * as ImagePicker from 'expo-image-picker';
 import * as DocumentPicker from 'expo-document-picker';
 import { useVideoPlayer, VideoView } from 'expo-video';
+import { phoneLocation } from './location';
 import { PowerSyncDatabase } from '@powersync/react-native';
 import { AppSchema, colors, Chimes, LockScreen, MediaServices, OnDeviceAi, PlatformServices, SamalaApp, SpeechHandlers } from '@samalacare/core';
 import SamalaAi from 'samala-ai';
@@ -386,6 +387,23 @@ function makeServices(): PlatformServices {
     lockScreen: Platform.OS === 'android' ? lockScreen : undefined,
     chime: chimes,
     media,
+    location: Platform.OS === 'android' ? phoneLocation : undefined,
+    async deviceFacts() {
+      let id = await AsyncStorage.getItem('samalacare.deviceId');
+      if (!id) { id = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`; await AsyncStorage.setItem('samalacare.deviceId', id); }
+      let free: number | null = null;
+      try { free = (await FileSystem.getFreeDiskStorageAsync()) / 1073741824; } catch { /* unknown */ }
+      return {
+        id,
+        platform: Platform.OS,
+        model: `${Device.manufacturer ?? ''} ${Device.modelName ?? ''}`.trim(),
+        osVersion: `${Device.osName ?? Platform.OS} ${Device.osVersion ?? ''}`.trim(),
+        apiLevel: Device.platformApiLevel ?? undefined,
+        ramGb: Device.totalMemory ? Device.totalMemory / 1073741824 : null,
+        freeGb: free,
+        abi64: Device.supportedCpuArchitectures ? Device.supportedCpuArchitectures.some((a) => a.includes('64')) : null,
+      };
+    },
     smsCode,
     onAction,
     onBack(handler) {

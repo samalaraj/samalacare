@@ -94,6 +94,8 @@ export function needsYou(input: {
   if (sos) items.push({ key: 'sos', title: 'SOS still open', detail: `Opened by ${sos.by_name ?? 'someone'}. Close it when Ram is calm.`, action: 'Open', priority: 0 });
   const help = input.events.find((e) => e.kind === 'ram_help' && e.at && now.getTime() - new Date(e.at).getTime() < 3600000);
   if (help) items.push({ key: 'help', title: 'Ram asked for help', detail: 'He pressed "I need help" on his phone.', action: 'See', priority: 1 });
+  const left = input.events.find((e) => e.kind === 'fence_exit' && e.at && now.getTime() - new Date(e.at).getTime() < 2 * 3600000);
+  if (left) items.push({ key: 'fence', title: left.text ?? "Ram's phone left a safe place", detail: `At ${clock(left.at)}. Tap to see where his phone is now.`, action: 'See', priority: 0.5 });
   const weekAgo = now.getTime() - 7 * 86400000;
   if (!input.hasBackupEmail && input.backupSkippedAt && new Date(input.backupSkippedAt).getTime() < weekAgo)
     items.push({ key: 'backup', title: 'Add a backup email', detail: 'Keeps your account safe if you lose your phone.', action: 'Add', priority: 3 });

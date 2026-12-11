@@ -65,15 +65,20 @@ export function parseAiReply(reply: string, routine: RoutineLike[]): ParsedEntry
   }
 }
 
+/** How long the small AI took for each answer since the app started (for the minimum-phone check). */
+export const aiTimings: number[] = [];
+
 export async function interpretTalk(text: string, routine: RoutineLike[], nowMinutes: number, ai?: OnDeviceAi | null): Promise<Interpretation> {
   const t0 = Date.now();
   if (ai) {
     try {
       if ((await ai.status()) === 'ready') {
+        const g0 = Date.now();
         const reply = await Promise.race([
           ai.generate(buildPrompt(text, routine, nowMinutes)),
           new Promise<string>((_, rej) => setTimeout(() => rej(new Error('slow')), 12000)),
         ]);
+        aiTimings.push(Date.now() - g0);
         const entries = parseAiReply(reply, routine);
         // Future times are never right for "what happened", and a time the parent said must not be lost:
         // fall back to the reader if the model drifted.

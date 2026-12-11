@@ -62,6 +62,12 @@ export interface PlatformServices {
   /** Photos, videos and music for "My space": pick, upload, keep a copy on this device, play. */
   media?: MediaServices;
 
+  /** Location: where this device is now (to set a safe place), and sharing from Ram's phone. */
+  location?: LocationServices;
+
+  /** Facts about this device, for the minimum-phone check. */
+  deviceFacts?(): Promise<DeviceFacts>;
+
   /** Registers a handler for the Android back button. Returns an unsubscribe function. */
   onBack?(handler: () => boolean): () => void;
 
@@ -115,4 +121,27 @@ export interface MediaServices {
   stopAudio(): void;
   /** Shows a video with play controls. */
   Video: ComponentType<{ uri: string }>;
+}
+
+export interface SafePlace { id: string; name: string; lat: number; lng: number; radius_m: number }
+
+export interface LocationServices {
+  /** Where this device is now. Asks for permission if needed. */
+  here(): Promise<{ lat: number; lng: number; accuracy: number }>;
+  /** Ram's phone: share location with the family and watch the safe places, even when the app is closed. */
+  startSharing(cfg: { serverUrl: string; token: string; places: SafePlace[]; ramName: string }): Promise<{ ok: boolean; reason?: string }>;
+  stopSharing(): Promise<void>;
+  /** Whether sharing is running now. */
+  sharing(): Promise<boolean>;
+}
+
+export interface DeviceFacts {
+  id: string;
+  platform: string;
+  model: string;
+  osVersion: string;
+  apiLevel?: number;
+  ramGb: number | null;
+  freeGb: number | null;
+  abi64: boolean | null;
 }

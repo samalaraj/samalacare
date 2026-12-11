@@ -8,14 +8,14 @@ import { ago, clock, Ev, isToday, needsYou, nowAndNext, openSos, parseJson, Rout
 import { iconFor } from '../logic/icons';
 import { minutesOf, showTime } from '../logic/parser';
 import { addEvent, completeRoutine } from '../data/actions';
-import { rewardStatus } from '../logic/care';
+import { rewardStatus, weekNews } from '../logic/care';
 import { Replies } from './Session';
 
 export function useCircleData(circleId: string | null) {
   const id = circleId ?? '';
   const routine = useQuery<RoutineItem>('SELECT * FROM routine_item WHERE circle_id = ? AND active = 1 ORDER BY time_hm', [id]);
   // Rounded to the day so the query (and the screen) doesn't restart on every render.
-  const since = new Date(startOfToday().getTime() - 8 * 86400000).toISOString();
+  const since = new Date(startOfToday().getTime() - 15 * 86400000).toISOString();
   const events = useQuery<Ev & { created_at: string }>('SELECT * FROM event WHERE circle_id = ? AND at >= ? ORDER BY at DESC', [id, since]);
   const rewards = useQuery<{ id: string; name: string; stars: number; daily: number | null; icon: string | null }>('SELECT id, name, stars, daily, icon FROM reward WHERE circle_id = ? AND active = 1 ORDER BY created_at', [id]);
   const members = useQuery<{ id: string; person_id: string | null; role: string; display_name: string; relation: string | null; phone: string | null; alerts_on: number; status: string; shift_start: string | null; shift_end: string | null; shift_days: string | null; on_shift: number | null }>(
@@ -23,7 +23,7 @@ export function useCircleData(circleId: string | null) {
   return { routine: routine.data, events: events.data, reward: rewards.data[0] ?? null, rewards: rewards.data, members: members.data, loaded: !events.isLoading && !members.isLoading };
 }
 
-const STATUS_KINDS = new Set(['routine_done', 'log', 'hard_moment', 'sos_open', 'sos_close', 'ram_help', 'calm_open']);
+const STATUS_KINDS = new Set(['routine_done', 'log', 'hard_moment', 'sos_open', 'sos_close', 'ram_help', 'calm_open', 'fence_exit']);
 
 export function describe(e: Ev) {
   switch (e.kind) {
@@ -44,6 +44,7 @@ export function describe(e: Ev) {
     case 'session': return `${e.text ?? 'Therapy session'}${e.by_name ? ` (${e.by_name})` : ''}`;
     case 'reward_given': return `${e.text ?? 'Reward'} given`;
     case 'reward_reached': return `Earned ${e.text ?? 'a reward'}`;
+    case 'fence_exit': return e.text ?? 'Left a safe place';
     default: return e.text ?? 'Update';
   }
 }
@@ -88,6 +89,7 @@ export function ParentHome() {
     else if (key === 'ram_phone') go('ramPhone');
     else if (key === 'ram_consent') go('ramConsent');
     else if (key === 'help_card') go('helpCard');
+    else if (key === 'fence') go('places');
     else go('timeline');
   };
 
@@ -104,6 +106,13 @@ export function ParentHome() {
           <T small>Opened by {sos.by_name}. Tap to see the calm plan.</T>
         </Card>
       ) : null}
+
+      {needs.filter((n) => n.key === 'help' || n.key === 'fence').map((n) => (
+        <Card key={'top-' + n.key} tint="#F6E3DC" onPress={() => openNeed(n.key)} testID={`urgent-${n.key}`}>
+          <T bold style={{ color: colors.sos }}>{n.title}</T>
+          <T small>{n.detail}</T>
+        </Card>
+      ))}
 
       <Card testID="ram-now">
         <Row>
@@ -148,10 +157,10 @@ export function ParentHome() {
         </Card>
       ))}
 
-      {needs.length ? (
+      {needs.some((n) => n.key !== 'help' && n.key !== 'fence') ? (
         <View style={{ gap: 8 }}>
-          <Label>Needs you · {needs.length}</Label>
-          {needs.map((n) => (
+          <Label>Needs you · {needs.filter((n) => n.key !== 'help' && n.key !== 'fence').length}</Label>
+          {needs.filter((n) => n.key !== 'help' && n.key !== 'fence').map((n) => (
             <Card key={n.key} onPress={() => openNeed(n.key)} style={{ borderLeftWidth: 4, borderLeftColor: n.key === 'sos' || n.key === 'help' ? colors.sos : colors.pri }} testID={`need-${n.key}`}>
               <Row>
                 <View style={{ flex: 1 }}><T bold>{n.title}</T><T small mut>{n.detail}</T></View>
@@ -160,7 +169,7 @@ export function ParentHome() {
             </Card>
           ))}
         </View>
-      ) : (
+      ) : needs.length ? null : (
         <Card tint={colors.okTint}><T style={{ color: colors.ok }}>All good. Nothing needs you right now.</T></Card>
       )}
 
@@ -198,21 +207,16 @@ export function ParentHome() {
   );
 }
 
-/** Sunday good news (and any day after the first week): plain counts, never a long report. */
-function WeekCard({ events, ram }: { events: Ev[]; ram: string }) {
+/** Weekly good news, on Sunday and Monday: plain, kind counts. Always on the Ram tab too. */
+export function WeekCard({ events, ram, always }: { events: Ev[]; ram: string; always?: boolean }) {
   const now = new Date();
-  const weekAgo = now.getTime() - 7 * 86400000;
-  const inWeek = events.filter((e) => e.at && new Date(e.at).getTime() >= weekAgo);
-  if (now.getDay() !== 0 || inWeek.length < 5) return null;
-  const stars = inWeek.filter((e) => e.kind === 'star').length;
-  const hard = inWeek.filter((e) => e.kind === 'hard_moment' || e.kind === 'sos_open').length;
-  const days = new Set(inWeek.filter((e) => e.kind === 'routine_done').map((e) => new Date(e.at!).toDateString())).size;
+  if (!always && now.getDay() !== 0 && now.getDay() !== 1) return null;
+  const lines = weekNews(events, ram, now);
+  if (!lines.length) return null;
   return (
-    <Card tint={colors.okTint}>
-      <Label>A good week</Label>
-      <T>{ram} earned {stars} stars this week.</T>
-      <T>Routines were logged on {days} of 7 days.</T>
-      <T>{hard === 0 ? 'No hard moments logged.' : `${hard} hard moment${hard === 1 ? '' : 's'} logged.`}</T>
+    <Card tint={colors.okTint} testID="week-news">
+      <Label>Good news this week</Label>
+      {lines.map((l) => <T key={l}>{l}</T>)}
     </Card>
   );
 }

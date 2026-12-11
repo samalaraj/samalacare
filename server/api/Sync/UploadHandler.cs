@@ -41,7 +41,9 @@ public class UploadHandler(Db db, AlertService alerts, SmsSender sms, IOptions<S
     private static readonly Dictionary<string, string[]> Writable = new()
     {
         ["consent"] = new[] { "circle_id", "kind", "answer", "text_version", "created_at" },
-        ["ram_profile"] = new[] { "circle_id", "name", "age", "about", "loves", "hard", "helps", "chimes" },
+        ["ram_profile"] = new[] { "circle_id", "name", "age", "about", "loves", "hard", "helps", "chimes", "location_on" },
+        ["place"] = new[] { "circle_id", "name", "lat", "lng", "radius_m", "hours_from", "hours_to", "days", "active" },
+        ["passport_line"] = new[] { "circle_id", "section", "text", "sources", "status", "rule_key" },
         // link_token is never written by a device: the server makes it (see HelpEndpoints).
         ["help_card"] = new[] { "circle_id", "know", "helps", "avoid", "contacts", "on_lock" },
         ["routine_item"] = new[] { "circle_id", "time_hm", "label", "icon", "earns_star", "days", "active" },
@@ -52,7 +54,8 @@ public class UploadHandler(Db db, AlertService alerts, SmsSender sms, IOptions<S
         ["media"] = new[] { "circle_id", "title", "for_ram", "removed" },
     };
 
-    private static readonly HashSet<string> IntColumns = new() { "age", "earns_star", "active", "call_after_min", "stars", "daily", "ram_visible", "alerts_on", "chimes", "on_lock", "for_ram", "removed" };
+    private static readonly HashSet<string> IntColumns = new() { "age", "earns_star", "active", "call_after_min", "stars", "daily", "ram_visible", "alerts_on", "chimes", "on_lock", "for_ram", "removed", "location_on", "radius_m", "active" };
+    private static readonly HashSet<string> RealColumns = new() { "lat", "lng" };
     private static readonly HashSet<string> TimeColumns = new() { "at", "created_at", "backup_skipped_at" };
 
     public async Task<int> ApplyAsync(string me, List<CrudOp> batch)
@@ -95,6 +98,8 @@ public class UploadHandler(Db db, AlertService alerts, SmsSender sms, IOptions<S
     private static object? Value(string column, JsonElement v)
     {
         if (v.ValueKind == JsonValueKind.Null || v.ValueKind == JsonValueKind.Undefined) return null;
+        if (RealColumns.Contains(column))
+            return v.ValueKind == JsonValueKind.Number ? v.GetDouble() : double.TryParse(v.ToString(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var dbl) ? dbl : 0d;
         if (IntColumns.Contains(column))
             return v.ValueKind == JsonValueKind.Number ? v.GetInt64() : long.TryParse(v.ToString(), out var n) ? n : (v.ValueKind == JsonValueKind.True ? 1 : 0);
         if (TimeColumns.Contains(column))
@@ -211,6 +216,8 @@ public class UploadHandler(Db db, AlertService alerts, SmsSender sms, IOptions<S
             case "calm_plan":
             case "reward":
             case "help_card":
+            case "place":
+            case "passport_line":
                 return await FamilyRecordAsync(c, me, op, d);
 
             case "media":
@@ -243,9 +250,11 @@ public class UploadHandler(Db db, AlertService alerts, SmsSender sms, IOptions<S
 
         if (op.Op == "DELETE")
         {
-            if (table is "routine_item" or "reward")
+            if (table is "routine_item" or "reward" or "place")
                 await c.ExecuteAsync($"UPDATE {table} SET active=0 WHERE id=@Id", new { op.Id });
-            return table is "routine_item" or "reward";
+            if (table is "passport_line")
+                await c.ExecuteAsync("UPDATE passport_line SET status='removed' WHERE id=@Id", new { op.Id });
+            return table is "routine_item" or "reward" or "place" or "passport_line";
         }
 
         var cols = Writable[table].Where(k => d.ContainsKey(k) && k != "circle_id").ToList();
@@ -269,7 +278,7 @@ public class UploadHandler(Db db, AlertService alerts, SmsSender sms, IOptions<S
             var sets = cols.Select(k => $"{k}=@{k}").ToList();
             if (versioned) sets.Add("version = version + 1");
             if (hasUpdatedBy) { sets.Add("updated_by=@me"); }
-            if (versioned) sets.Add("updated_at=now()");
+            if (versioned || table == "passport_line") sets.Add("updated_at=now()");
             await c.ExecuteAsync($"UPDATE {table} SET {string.Join(",", sets)} WHERE id=@id", p);
         }
 

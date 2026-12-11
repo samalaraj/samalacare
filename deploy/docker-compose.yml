@@ -42,6 +42,8 @@ services:
       App__PowerSyncUrl: ${PUBLIC_URL:?Set PUBLIC_URL in .env}
       App__PublicUrl: ${PUBLIC_URL}
       App__DemoCodes: ${DEMO_CODES:-false}
+      # Support desk: mobile numbers or emails (comma separated) that may open /desk
+      App__DeskUsers: ${DESK_USERS:-}
       App__AllowedOrigins: "*"
       Sms__Mode: ${SMS_MODE:-demo}
       Sms__Providers__0__Name: ${SMS1_NAME:-}

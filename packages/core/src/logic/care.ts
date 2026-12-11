@@ -138,3 +138,31 @@ export function sessionText(d: SessionData) {
 }
 
 export const routineIcon = (items: RoutineItem[], id: string | null) => items.find((i) => i.id === id)?.icon ?? 'star';
+
+/** Weekly good news: plain, kind counts from this week compared with last week. Never a long report. */
+export function weekNews(events: Ev[], ramName: string, now: Date = new Date()) {
+  const day = 86400000;
+  const t = now.getTime();
+  const inRange = (e: Ev, from: number, to: number) => !!e.at && new Date(e.at).getTime() >= from && new Date(e.at).getTime() < to;
+  const thisWeek = events.filter((e) => inRange(e, t - 7 * day, t + 1));
+  const lastWeek = events.filter((e) => inRange(e, t - 14 * day, t - 7 * day));
+  const count = (list: Ev[], k: string) => list.filter((e) => e.kind === k).length;
+  const lines: string[] = [];
+  const stars = count(thisWeek, 'star');
+  const starsBefore = count(lastWeek, 'star');
+  if (stars) lines.push(`${ramName} earned ${stars} star${stars === 1 ? '' : 's'}${starsBefore && stars > starsBefore ? `, ${stars - starsBefore} more than last week` : ''}.`);
+  const days = new Set(thisWeek.filter((e) => e.kind === 'routine_done').map((e) => new Date(e.at!).toDateString())).size;
+  if (days) lines.push(`His routine was followed on ${days} of 7 days.`);
+  const hard = count(thisWeek, 'hard_moment') + count(thisWeek, 'sos_open');
+  const hardBefore = count(lastWeek, 'hard_moment') + count(lastWeek, 'sos_open');
+  if (hard === 0 && thisWeek.length > 5) lines.push('No hard moments were logged.');
+  else if (hardBefore > hard) lines.push(`Fewer hard moments than last week (${hard}, down from ${hardBefore}).`);
+  const before = new Set(events.filter((e) => e.kind === 'routine_done' && !inRange(e, t - 7 * day, t + 1)).map((e) => e.text));
+  const firsts = [...new Set(thisWeek.filter((e) => e.kind === 'routine_done' && e.text && !before.has(e.text)).map((e) => e.text!))].slice(0, 2);
+  if (firsts.length && before.size) lines.push(`New this week: ${firsts.join(', ').toLowerCase()}.`);
+  const good = thisWeek.filter((e) => e.kind === 'ram_says' && e.by_role === 'ram' && e.text === 'Good').length;
+  if (good) lines.push(`${ramName} said "Good" ${good} time${good === 1 ? '' : 's'}.`);
+  const sessions = count(thisWeek, 'session');
+  if (sessions) lines.push(`${sessions} therapy or class session${sessions === 1 ? '' : 's'}.`);
+  return lines;
+}

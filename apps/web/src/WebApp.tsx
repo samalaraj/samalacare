@@ -3,7 +3,7 @@
 import React, { useMemo } from 'react';
 import { View } from 'react-native';
 import { PowerSyncDatabase } from '@powersync/web';
-import { AppSchema, MediaServices, PickedFile, PlatformServices, SamalaApp, SpeechHandlers } from '@samalacare/core';
+import { AppSchema, LocationServices, MediaServices, PickedFile, PlatformServices, SamalaApp, SpeechHandlers } from '@samalacare/core';
 import { makeWebAi } from './webAi';
 
 // Browser versions of the few platform pieces. Everything else is shared with the phone app.
@@ -95,6 +95,37 @@ const webMedia: MediaServices = {
   Video: ({ uri }: { uri: string }) => React.createElement('video', { src: uri, controls: true, style: { width: '100%', borderRadius: 16, background: '#000' } }),
 };
 
+// Location in the browser: only while the page is open (phones use the app for background sharing).
+let watchId: number | null = null;
+let lastSent = 0;
+const webLocation: LocationServices = {
+  here() {
+    return new Promise((resolve, reject) => {
+      if (!navigator.geolocation) return reject(new Error('This browser cannot tell where you are. Please paste a map link instead.'));
+      navigator.geolocation.getCurrentPosition(
+        (p) => resolve({ lat: p.coords.latitude, lng: p.coords.longitude, accuracy: p.coords.accuracy }),
+        () => reject(new Error('Please allow location for this site (the icon in the address bar), or paste a map link.')),
+        { enableHighAccuracy: true, timeout: 15000 },
+      );
+    });
+  },
+  async startSharing({ serverUrl, token }) {
+    if (!navigator.geolocation) return { ok: false, reason: 'No location in this browser.' };
+    if (watchId !== null) navigator.geolocation.clearWatch(watchId);
+    watchId = navigator.geolocation.watchPosition((p) => {
+      if (Date.now() - lastSent < 4 * 60_000) return;
+      lastSent = Date.now();
+      fetch(`${serverUrl}/api/location`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ points: [{ lat: p.coords.latitude, lng: p.coords.longitude, accuracy: p.coords.accuracy, at: new Date(p.timestamp).toISOString() }] }),
+      }).catch(() => undefined);
+    }, () => undefined, { enableHighAccuracy: false, maximumAge: 60_000 });
+    return { ok: true };
+  },
+  async stopSharing() { if (watchId !== null) navigator.geolocation.clearWatch(watchId); watchId = null; },
+  async sharing() { return watchId !== null; },
+};
+
 function makeServices(): PlatformServices {
   const dbs = new Map<string, PowerSyncDatabase>();
   const serverUrl = process.env.NEXT_PUBLIC_SERVER_URL || window.location.origin;
@@ -102,6 +133,15 @@ function makeServices(): PlatformServices {
     ai: makeWebAi(() => serverUrl),
     chime: webChime,
     media: webMedia,
+    location: webLocation,
+    async deviceFacts() {
+      let id = window.localStorage.getItem('samalacare.deviceId');
+      if (!id) { id = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`; window.localStorage.setItem('samalacare.deviceId', id); }
+      let free: number | null = null;
+      try { const e = await navigator.storage.estimate(); free = e.quota && e.usage !== undefined ? (e.quota - e.usage) / 1073741824 : null; } catch { /* unknown */ }
+      const mem = (navigator as unknown as { deviceMemory?: number }).deviceMemory;
+      return { id, platform: 'web', model: isMobile() ? 'Phone browser' : 'Computer browser', osVersion: navigator.userAgent.slice(0, 120), ramGb: mem ?? null, freeGb: free, abi64: null };
+    },
     platform: 'web',
     // The browser app is served by the same server as the API.
     defaultServerUrl: process.env.NEXT_PUBLIC_SERVER_URL || window.location.origin,

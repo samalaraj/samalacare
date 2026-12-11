@@ -57,6 +57,7 @@ const ram_profile = new Table({
   hard: column.text,
   helps: column.text,
   chimes: column.integer,
+  location_on: column.integer,
   version: column.integer,
   updated_by: column.text,
   updated_at: column.text,
@@ -88,6 +89,47 @@ const media = new Table(
     removed: column.integer,
     created_by: column.text,
     created_at: column.text,
+  },
+  { indexes: { circle: ['circle_id'] } },
+);
+
+/** Safe places (home, school, centre). */
+const place = new Table(
+  {
+    circle_id: column.text,
+    name: column.text,
+    lat: column.real,
+    lng: column.real,
+    radius_m: column.integer,
+    hours_from: column.text,
+    hours_to: column.text,
+    days: column.text,
+    active: column.integer,
+    created_at: column.text,
+  },
+  { indexes: { circle: ['circle_id'] } },
+);
+
+/** Where Ram's phone was last seen (family only). */
+const last_location = new Table({
+  circle_id: column.text,
+  lat: column.real,
+  lng: column.real,
+  accuracy_m: column.integer,
+  place_name: column.text,
+  at: column.text,
+});
+
+/** Care Passport lines, each with the entries it was built from. */
+const passport_line = new Table(
+  {
+    circle_id: column.text,
+    section: column.text,
+    text: column.text,
+    sources: column.text,
+    status: column.text,
+    rule_key: column.text,
+    updated_at: column.text,
   },
   { indexes: { circle: ['circle_id'] } },
 );
@@ -157,6 +199,9 @@ export const AppSchema = new Schema({
   reward,
   help_card,
   media,
+  place,
+  last_location,
+  passport_line,
   event,
 });
 

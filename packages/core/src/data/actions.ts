@@ -74,7 +74,7 @@ export async function createCircle(db: AbstractPowerSyncDatabase, me: { id: stri
   return circleId;
 }
 
-export async function saveConsent(db: AbstractPowerSyncDatabase, circleId: string, personId: string, kind: 'guardian_overall' | 'ram_overall', answer: 'yes' | 'later' | 'no') {
+export async function saveConsent(db: AbstractPowerSyncDatabase, circleId: string, personId: string, kind: 'guardian_overall' | 'ram_overall' | 'location', answer: 'yes' | 'later' | 'no') {
   await db.execute(
     'INSERT INTO consent (id, circle_id, person_id, kind, answer, text_version, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
     [uuid(), circleId, personId, kind, answer, CONSENT_VERSION, nowIso()],
@@ -228,4 +228,34 @@ export async function setChimes(db: AbstractPowerSyncDatabase, circleId: string,
 
 export async function removeMember(db: AbstractPowerSyncDatabase, id: string) {
   await db.execute("UPDATE membership SET status = 'removed' WHERE id = ?", [id]);
+}
+
+export interface PlaceDraft { id?: string; name: string; lat: number; lng: number; radius_m: number; hours_from: string | null; hours_to: string | null; days: string | null }
+
+export async function savePlace(db: AbstractPowerSyncDatabase, circleId: string, p: PlaceDraft) {
+  if (p.id)
+    await db.execute('UPDATE place SET name = ?, lat = ?, lng = ?, radius_m = ?, hours_from = ?, hours_to = ?, days = ? WHERE id = ?',
+      [p.name, p.lat, p.lng, p.radius_m, p.hours_from, p.hours_to, p.days, p.id]);
+  else
+    await db.execute('INSERT INTO place (id, circle_id, name, lat, lng, radius_m, hours_from, hours_to, days, active, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)',
+      [uuid(), circleId, p.name, p.lat, p.lng, p.radius_m, p.hours_from, p.hours_to, p.days, nowIso()]);
+}
+
+export async function removePlace(db: AbstractPowerSyncDatabase, id: string) {
+  await db.execute('UPDATE place SET active = 0 WHERE id = ?', [id]);
+}
+
+/** Location sharing on Ram's phone. Turning it on records the parent's yes. */
+export async function setLocationOn(db: AbstractPowerSyncDatabase, circleId: string, personId: string, on: boolean) {
+  if (on) await saveConsent(db, circleId, personId, 'location', 'yes');
+  await db.execute('UPDATE ram_profile SET location_on = ?, updated_at = ? WHERE id = ?', [on ? 1 : 0, nowIso(), circleId]);
+}
+
+export async function savePassportLine(db: AbstractPowerSyncDatabase, circleId: string, l: { id?: string; section: string; text: string; sources: string[]; status: 'kept' | 'removed'; rule_key?: string | null }) {
+  const sources = JSON.stringify(l.sources);
+  if (l.id && (await db.getOptional('SELECT id FROM passport_line WHERE id = ?', [l.id])))
+    await db.execute('UPDATE passport_line SET text = ?, sources = ?, status = ?, updated_at = ? WHERE id = ?', [l.text, sources, l.status, nowIso(), l.id]);
+  else
+    await db.execute('INSERT INTO passport_line (id, circle_id, section, text, sources, status, rule_key, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+      [l.id ?? uuid(), circleId, l.section, l.text, sources, l.status, l.rule_key ?? null, nowIso()]);
 }

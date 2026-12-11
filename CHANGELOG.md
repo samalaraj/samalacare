@@ -4,6 +4,27 @@ Each Android build is named `SamalaCare-android-v<version>-build<number>.apk`. T
 build number are also shown in the app: at the bottom of the log-in screen, and under **More**.
 The browser version shows its version and the date and time it was built, in the same places.
 
+## 0.5.0 (11 December 2026): phase 3, safe places and the passport
+
+- **Safe places and leaving alerts.** Ram tab → Safe places. Turn on "Location from Ram's phone"
+  (it asks first, and the yes is saved). Add places such as School or Home: tap "Use where I am
+  now" while you are there, or paste a Google Maps link. Set the size (default 200 m) and, if you
+  want, the hours and days Ram is expected there. If Ram's phone leaves a safe place in those
+  hours, the family gets a text with a map link, and a red card shows at the top of the home screen.
+  At most one alert per place every 30 minutes.
+- **Where the phone is now.** The Safe places screen shows where Ram's phone was last seen, with a
+  map link. The server keeps the location history for 30 days only, then deletes it.
+- **Support desk.** A page at /desk for the people who answer alerts. Only mobile numbers listed in
+  DESK_USERS on the server can sign in. It checks for new alerts every 10 seconds, chimes, shows the
+  map and the family's numbers, and has "I'm on it" and "Close: all OK" with a note.
+- **Care Passport.** Ram tab → Care Passport. Short lines for a doctor, school or new caregiver,
+  made from your own entries (what helps when he is upset, what can upset him, what he loves, how
+  he is doing in therapy). Each line shows the entries it came from. Keep, Change, or "Not right".
+  "Share the passport" sends the kept lines.
+- **Phone check.** More → This phone. Shows how well this phone can run the on-phone AI, and can
+  send the phone's model and memory to the server to help plan the pilot (off unless you turn it on).
+- Fixed: the Care Passport screen could freeze on opening (found in testing before release).
+
 ## 0.4.0 (11 December 2026): phase 2, carers and centres
 
 - **Caregivers.** Care circle → "Add a caregiver or therapist" → Caregiver, with shift hours and

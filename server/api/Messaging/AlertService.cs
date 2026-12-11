@@ -4,8 +4,9 @@ using Microsoft.Extensions.Options;
 namespace SamalaCare.Api.Messaging;
 
 /// <summary>
-/// When an SOS or "I need help" reaches the server, text the people who asked to be told.
-/// The phones themselves never depend on this: with no data, the phone opens a ready-to-send SMS.
+/// When an SOS, "I need help" or a safe-place alert reaches the server: text the people who asked
+/// to be told, and put it on the support desk's list. The phones never depend on this: with no
+/// data, the phone opens a ready-to-send SMS instead.
 /// </summary>
 public class AlertService(Db db, SmsSender sms, IOptions<SmsOptions> smsOpt, IConfiguration config, ILogger<AlertService> log)
 {
@@ -15,31 +16,48 @@ public class AlertService(Db db, SmsSender sms, IOptions<SmsOptions> smsOpt, ICo
         catch { return TimeZoneInfo.CreateCustomTimeZone("IST", TimeSpan.FromMinutes(330), "IST", "IST"); }
     }
 
-    public void Fire(string circleId, string kind, string? byPersonId, string? byName, DateTimeOffset at)
+    /// <summary>kind: sos_open | ram_help | fence_exit. For fence_exit, byName is the place's name.</summary>
+    public void Fire(string circleId, string kind, string? byPersonId, string? byName, DateTimeOffset at, double? lat = null, double? lng = null)
     {
         // Don't hold up the phone's upload; send in the background.
         _ = Task.Run(async () =>
         {
-            try { await SendAsync(circleId, kind, byPersonId, byName, at); }
+            try { await SendAsync(circleId, kind, byPersonId, byName, at, lat, lng); }
             catch (Exception e) { log.LogError(e, "Alert for circle {Circle} failed", circleId); }
         });
     }
 
-    private async Task SendAsync(string circleId, string kind, string? byPersonId, string? byName, DateTimeOffset at)
+    private async Task SendAsync(string circleId, string kind, string? byPersonId, string? byName, DateTimeOffset at, double? lat, double? lng)
     {
         // Old events arriving after a long time offline are not alerted again.
         if (at < DateTimeOffset.UtcNow.AddMinutes(-30)) return;
 
         await using var c = await db.OpenAsync();
         var ram = await c.ExecuteScalarAsync<string?>("SELECT name FROM ram_profile WHERE circle_id=@circleId LIMIT 1", new { circleId }) ?? "Ram";
+        var time = TimeZoneInfo.ConvertTime(at, Zone()).ToString("h:mm tt");
+        var map = lat is not null && lng is not null ? $"https://maps.google.com/?q={lat:0.######},{lng:0.######}" : "";
+        var template = kind switch
+        {
+            "sos_open" => smsOpt.Value.SosTemplate,
+            "fence_exit" => smsOpt.Value.FenceTemplate,
+            _ => smsOpt.Value.HelpTemplate,
+        };
+        var text = template.Replace("{who}", byName ?? "Someone").Replace("{ram}", ram).Replace("{time}", time)
+            .Replace("{place}", byName ?? "a safe place").Replace("{map}", map).Trim();
+
+        // The support desk sees every alert straight away.
+        var deskText = kind switch
+        {
+            "sos_open" => $"SOS opened for {ram} by {byName ?? "someone"}",
+            "fence_exit" => $"{ram}'s phone left {byName ?? "a safe place"}",
+            _ => $"{ram} pressed \"I need help\"",
+        };
+        await c.ExecuteAsync("INSERT INTO desk_alert(id, circle_id, kind, text, lat, lng, created_at) VALUES (@id, @circleId, @kind, @deskText, @lat, @lng, @at)",
+            new { id = Ids.New(), circleId, kind, deskText, lat, lng, at });
+
         var people = await c.QueryAsync<(string? PersonId, string Phone)>(
             "SELECT person_id, phone FROM membership WHERE circle_id=@circleId AND status='active' AND alerts_on=1 AND phone IS NOT NULL AND role <> 'ram'",
             new { circleId });
-
-        var time = TimeZoneInfo.ConvertTime(at, Zone()).ToString("h:mm tt");
-        var text = (kind == "sos_open" ? smsOpt.Value.SosTemplate : smsOpt.Value.HelpTemplate)
-            .Replace("{who}", byName ?? "Someone").Replace("{ram}", ram).Replace("{time}", time);
-
         foreach (var p in people)
         {
             if (p.PersonId == byPersonId) continue;

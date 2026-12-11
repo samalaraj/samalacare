@@ -10,7 +10,8 @@ import { findTime, hm, minutesOf, showTime, CalmStep } from '../logic/parser';
 import { addPerson, saveConsent, updateMembership } from '../data/actions';
 import { shiftText, WEEK_DAYS } from '../logic/care';
 import { ApiError } from '../data/api';
-import { describe, useCircleData } from './ParentHome';
+import { describe, useCircleData, WeekCard } from './ParentHome';
+import { aiTimings } from '../logic/interpret';
 import { Replies, SessionCard } from './Session';
 
 // ---------- Ram tab ----------
@@ -58,6 +59,16 @@ export function RamTab() {
         {plan.data[0]?.avoid ? <T small mut>Avoid: {plan.data[0].avoid}</T> : null}
         <T small mut>On every phone in the circle. Works with no internet. Version {plan.data[0]?.version ?? 1}.</T>
         <Button variant="ghost" label="Change the calm plan" onPress={() => go('editCalmPlan')} testID="edit-plan" />
+      </Card>
+
+      <WeekCard events={d.events} ram={c.ramName} always />
+
+      <Card onPress={() => go('passport')} testID="open-passport">
+        <Row><View style={{ flex: 1 }}><T bold>Care Passport</T><T small mut>Short lines for a doctor, school or new caregiver, from your own entries</T></View><T bold style={{ color: colors.pri }}>Open</T></Row>
+      </Card>
+
+      <Card onPress={() => go('places')} testID="open-places">
+        <Row><View style={{ flex: 1 }}><T bold>Where is {c.ramName}</T><T small mut>Safe places, and a text if his phone leaves one</T></View><T bold style={{ color: colors.pri }}>Open</T></Row>
       </Card>
 
       <Card onPress={() => go('media')} testID="open-media">
@@ -325,6 +336,8 @@ export function MoreTab() {
 
       {services.ai ? <AiCard /> : null}
 
+      <PhoneCheck />
+
       <Card>
         <Label>Sync</Label>
         <T>{status.connected ? 'Online' : 'Offline'} · last synced {status.lastSyncedAt ? ago(status.lastSyncedAt.toISOString()) : 'not yet'}</T>
@@ -439,5 +452,53 @@ export function Sessions() {
         </View>
       ))}
     </Screen>
+  );
+}
+
+/** This phone's tier (from the build plan), and, with the person's yes, sending its details to set the minimum phone. */
+function PhoneCheck() {
+  const { services, api, settings, setSetting } = useApp();
+  const [facts, setFacts] = useState<Awaited<ReturnType<NonNullable<typeof services.deviceFacts>>> | null>(null);
+  const [aiOk, setAiOk] = useState<boolean | null>(null);
+  const [sent, setSent] = useState<string | null>(null);
+  useEffect(() => {
+    services.deviceFacts?.().then(setFacts).catch(() => undefined);
+    services.ai?.supported().then((s) => setAiOk(s.ok)).catch(() => setAiOk(false));
+  }, [services]);
+  async function report() {
+    if (!facts) return;
+    const runs = aiTimings.length;
+    try {
+      await api.call('/api/devices/report', {
+        id: facts.id, platform: facts.platform, model: facts.model, os_version: facts.osVersion, ram_gb: facts.ramGb, free_gb: facts.freeGb,
+        abi64: facts.abi64, tier, app_version: services.appVersion, ai_runs: runs,
+        ai_avg_ms: runs ? Math.round(aiTimings.reduce((a, b) => a + b, 0) / runs) : null, ai_max_ms: runs ? Math.max(...aiTimings) : null,
+      });
+      setSent('Sent. Thank you for helping.');
+    } catch { setSent('Could not send now. It tries again next time.'); }
+  }
+  const reported = React.useRef(false);
+  useEffect(() => { if (facts && settings.shareDevice && !reported.current && services.platform !== 'web') { reported.current = true; report(); } }); // keep the numbers fresh
+  if (!facts || services.platform === 'web') return null;
+  const ram = facts.ramGb ?? 0;
+  const api_ = facts.apiLevel ?? 0;
+  const tier = aiOk || (ram >= 5.3 && api_ >= 30 && facts.abi64 !== false && (facts.freeGb ?? 99) >= 4) ? 'Full'
+    : ram >= 3.5 && api_ >= 29 ? 'Standard' : ram >= 2.8 && api_ >= 29 ? "Ram's phone" : 'Not supported';
+  const tierText: Record<string, string> = {
+    Full: 'Everything works here, including the small AI with no internet.',
+    Standard: 'Everything works offline. Talk is sorted by the built-in reader instead of the small AI.',
+    "Ram's phone": "Good for Ram's own screen, calm screen, media and help card.",
+    'Not supported': 'This phone is below the minimum. Some things may be slow or not work.',
+  };
+  return (
+    <Card testID="phone-check">
+      <Label>This phone</Label>
+      <T bold>{tier}</T>
+      <T small>{tierText[tier]}</T>
+      <T small mut>{facts.model} · {facts.osVersion} · {facts.ramGb ? `${facts.ramGb.toFixed(1)} GB memory` : ''}{facts.freeGb ? ` · ${facts.freeGb.toFixed(1)} GB free` : ''}</T>
+      <Row><T small style={{ flex: 1 }}>Help set the minimum phone: send this phone's model, memory and how long the small AI takes (nothing about Ram)</T>
+        <Switch testID="phone-report" value={settings.shareDevice} onValueChange={(v) => { setSetting('shareDevice', v); if (v) report(); }} /></Row>
+      {sent ? <T small mut>{sent}</T> : null}
+    </Card>
   );
 }
