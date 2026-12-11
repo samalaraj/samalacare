@@ -1,0 +1,8 @@
+{
+  "name": "SamalaCare",
+  "short_name": "SamalaCare",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#F5F8FB",
+  "theme_color": "#3A6788"
+}

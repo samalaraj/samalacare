@@ -1,0 +1,5 @@
+@font-face { font-family: 'AtkinsonHyperlegible_400Regular'; src: url('/fonts/atkinson-400.woff2') format('woff2'); font-display: swap; }
+@font-face { font-family: 'AtkinsonHyperlegible_700Bold'; src: url('/fonts/atkinson-700.woff2') format('woff2'); font-weight: 700; font-display: swap; }
+html, body { height: 100%; margin: 0; background: #F5F8FB; }
+body { display: flex; }
+#app-root { flex: 1; display: flex; min-height: 100vh; }

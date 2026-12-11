@@ -1,0 +1,63 @@
+name: iPhone app (TestFlight)
+
+# Builds the iPhone app on a Mac and sends it to TestFlight.
+# Run it from the Actions tab (Run workflow). It needs these one-time settings
+# (repository Settings > Secrets and variables > Actions), see docs/DEPLOYMENT_GUIDE.md part 6:
+#   Secrets:   APPLE_TEAM_ID, ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8 (the whole .p8 file text)
+#   Variables: SERVER_URL, and optionally IOS_BUNDLE_ID (default com.samalacare.app)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  testflight:
+    runs-on: xcode-27  # Expo SDK 58 needs Xcode 27
+    timeout-minutes: 90
+    env:
+      EXPO_PUBLIC_SERVER_URL: ${{ vars.SERVER_URL }}
+      BUNDLE_ID: ${{ vars.IOS_BUNDLE_ID || 'com.samalacare.app' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: xcodebuild -version
+      - run: npm ci --no-audit --no-fund
+      - name: Make the iPhone project
+        working-directory: apps/mobile
+        run: |
+          node scripts/set-ios-build.js "$BUNDLE_ID" "${GITHUB_RUN_NUMBER}"
+          npx expo prebuild --platform ios --clean
+      - name: App Store Connect key
+        env:
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+        run: |
+          mkdir -p ~/private_keys
+          printf '%s' "$ASC_KEY_P8" > ~/private_keys/AuthKey_${ASC_KEY_ID}.p8
+      - name: Build and upload to TestFlight
+        working-directory: apps/mobile/ios
+        env:
+          TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+        run: |
+          AUTH="-allowProvisioningUpdates -authenticationKeyPath $HOME/private_keys/AuthKey_${ASC_KEY_ID}.p8 -authenticationKeyID $ASC_KEY_ID -authenticationKeyIssuerID $ASC_ISSUER_ID"
+          xcodebuild -workspace SamalaCare.xcworkspace -scheme SamalaCare -configuration Release \
+            -destination 'generic/platform=iOS' -archivePath $RUNNER_TEMP/SamalaCare.xcarchive \
+            DEVELOPMENT_TEAM=$TEAM_ID CODE_SIGN_STYLE=Automatic $AUTH archive | tail -50
+          cat > $RUNNER_TEMP/export.plist <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>upload</string>
+            <key>teamID</key><string>$TEAM_ID</string>
+            <key>signingStyle</key><string>automatic</string>
+          </dict></plist>
+          PLIST
+          xcodebuild -exportArchive -archivePath $RUNNER_TEMP/SamalaCare.xcarchive \
+            -exportOptionsPlist $RUNNER_TEMP/export.plist -exportPath $RUNNER_TEMP/export $AUTH
+      - name: Done
+        run: echo "Uploaded. In about 15 to 30 minutes it appears in App Store Connect > TestFlight."

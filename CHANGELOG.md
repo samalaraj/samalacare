@@ -1,0 +1,135 @@
+# SamalaCare changes
+
+Each Android build is named `SamalaCare-android-v<version>-build<number>.apk`. The version and
+build number are also shown in the app: at the bottom of the log-in screen, and under **More**.
+The browser version shows its version and the date and time it was built, in the same places.
+
+## 0.6.0 (11 December 2026): phase 4, ready for the pilot
+
+- **Calm plan changed on two phones with no internet.** Before, the last phone to reconnect quietly
+  won. Now the first change stays in use, and a parent sees "Two versions of the calm plan" under
+  Needs you, with both side by side, and taps "Keep this one".
+- **Typing is never wiped.** The calm plan, "About Ram" and help card screens now open only once the
+  saved text is in them, so a slow phone can't replace what you have started typing. Changes synced
+  from another phone no longer clear "About Ram" while you are editing it.
+- **Privacy and your data.** A plain-language privacy page at /privacy (needed for the Play Store),
+  and a card under More saying who to write to for a copy of your data or to have it deleted. Set
+  OPERATOR_NAME and CONTACT_EMAIL on the server.
+- **iPhone.** The small on-phone AI now works on iPhones with about 6 GB of memory (iPhone 13 Pro,
+  14, 15 and newer), with the same model file as Android. iPhone builds use Xcode 27, and a new
+  automatic iPhone build check runs on every change.
+- **Play Store file.** Once your own signing key is added to GitHub, each build also makes a
+  `-playstore.aab` file to upload to Google Play internal testing.
+- Tested: two phones editing offline; closing the app straight after a change with no internet (the
+  change was kept and sent later); SOS opened with no internet (55 ms); signing in and syncing at
+  2G speed (35 seconds for the first sync, about 1 second for each change after that).
+
+## 0.5.0 (11 December 2026): phase 3, safe places and the passport
+
+- **Safe places and leaving alerts.** Ram tab → Safe places. Turn on "Location from Ram's phone"
+  (it asks first, and the yes is saved). Add places such as School or Home: tap "Use where I am
+  now" while you are there, or paste a Google Maps link. Set the size (default 200 m) and, if you
+  want, the hours and days Ram is expected there. If Ram's phone leaves a safe place in those
+  hours, the family gets a text with a map link, and a red card shows at the top of the home screen.
+  At most one alert per place every 30 minutes.
+- **Where the phone is now.** The Safe places screen shows where Ram's phone was last seen, with a
+  map link. The server keeps the location history for 30 days only, then deletes it.
+- **Support desk.** A page at /desk for the people who answer alerts. Only mobile numbers listed in
+  DESK_USERS on the server can sign in. It checks for new alerts every 10 seconds, chimes, shows the
+  map and the family's numbers, and has "I'm on it" and "Close: all OK" with a note.
+- **Care Passport.** Ram tab → Care Passport. Short lines for a doctor, school or new caregiver,
+  made from your own entries (what helps when he is upset, what can upset him, what he loves, how
+  he is doing in therapy). Each line shows the entries it came from. Keep, Change, or "Not right".
+  "Share the passport" sends the kept lines.
+- **Phone check.** More → This phone. Shows how well this phone can run the on-phone AI, and can
+  send the phone's model and memory to the server to help plan the pilot (off unless you turn it on).
+- Fixed: the Care Passport screen could freeze on opening (found in testing before release).
+
+## 0.4.0 (11 December 2026): phase 2, carers and centres
+
+- **Caregivers.** Care circle → "Add a caregiver or therapist" → Caregiver, with shift hours and
+  days. The caregiver signs up with that mobile number and sees only: Ram's day (now, next, tap when
+  done), Talk, SOS with the calm plan, the help card, "About Ram", and Ram's space. Ram's
+  information comes to their phone 2 hours before the shift and leaves 1 hour after it ends; the
+  server enforces this. Once it has arrived, a full shift works with no internet.
+- **End-of-shift summary.** "End shift and send summary" makes a first draft from what the caregiver
+  logged (done, stars, hard moments, notes). They can change it, add "for tomorrow", and send.
+- **Family replies.** The summary shows on the parents' home screen with quick replies
+  ("Thank you 🙏", "Noted 👍", "Please call me") or a typed one. The caregiver sees the reply.
+- **Therapists and centres.** They see only the help card, the calm plan and their own sessions.
+  "Add a session": type, goals with how each went (Not yet → On his own), what worked, what to try
+  at home. Parents can add sessions too (Ram tab → Therapy and class sessions) and reply.
+- **More than one reward.** Ram tab → Change the rewards. Each reward is for stars in a day or in a
+  week. When Ram earns one, the parent's home screen shows it with a "Given ✓" button.
+- **Ram's story questions.** After 3 PM Ram's phone asks up to three picture questions ("What did
+  you do today?", "Who did you see?", "How was your day?"). "My day" turns his day and his answers
+  into a short story in his own voice, read aloud if he likes.
+- **My space.** Ram tab → Ram's space. Add photos, videos and music (up to 200 MB each). They are
+  kept on Ram's phone, so they open with no internet.
+- Server: needs a one-line nginx change for bigger uploads (see the update steps).
+
+## 0.3.0 (11 December 2026): phase 1 complete
+
+- **Help card for strangers.** Ram tab → Help card. A few plain lines (what to know, what helps,
+  what to avoid) and who to call. It shows on the **lock screen of Ram's Android phone**, under
+  "My help card" on his screen, and from the SOS screen ("Show Ram's help card to someone").
+- **QR code.** Make a QR code for Ram's bag or ID card. Anyone who scans it sees only the help
+  card and can call the family. "Make a new QR code" stops the old one; "Stop the QR code" turns
+  it off. The page is slowed down for anyone trying many links.
+- **SOS on the lock screen (Android).** More → Lock screen → "SOS card on my lock screen".
+  Tapping it opens the calm plan straight away, even with no internet.
+- **Gentle chimes on Ram's phone.** A soft two-note chime at each time in his usual day, and when
+  he finishes something. Parents can turn it off in Ram tab → Edit profile.
+- **Sign-in code fills in by itself (Android).** When the SMS arrives, Android asks
+  "Allow SamalaCare to read this message?". Tap Allow and the code is typed for you.
+- **Change a family member's name or number.** Care circle → "Change name or number". If they
+  have not signed in yet, the new number is the one they sign in with, and they get a new text.
+  Parents can also remove a family member.
+- **Change my own mobile number.** More → "Change my mobile number". A code goes to the new number
+  first. Your Person ID and everything about Ram stay the same.
+- "Needs you" now suggests making Ram's help card.
+- iPhone on-phone AI moves to phase 4, together with the first TestFlight build.
+
+## 0.2.2 (11 December 2026)
+
+Talk understands better (from Raj's test of 0.2.0):
+
+- "He usually gets up at 6:30 but today he got up late around 7:30" now saves only today's
+  wake-up, at 7:30, marked "(late)". Sentences about what usually happens are left out.
+- Times said in words work: "seven thirty", "quarter past eight", "quarter to nine".
+- "Gets up" counts as waking up; "a little bit late" is no longer mistaken for biting.
+- The small AI gets clearer instructions and an example. If it ever drops a time you said,
+  the built-in reader's answer is used instead.
+- Android voice waits longer through pauses before restarting, so fewer words are lost.
+
+## 0.2.1 (11 December 2026)
+
+- The browser version now shows the date and time it was built (India time), for example
+  "Version 0.2.1 (browser, built 11 Dec 2026, 10:05)", so each server update can be told apart.
+  Phones show the build number, for example "Version 0.2.1 (build 14)".
+
+## 0.2.0 (December 2026)
+
+Fixes from the first round of testing.
+
+- **Log in and sign up.** The first screen shows Log in and "I'm new: sign up". After the first
+  code you make a 4 to 6 digit PIN; next time, on any phone or computer, log in with your number
+  and PIN. "Forgot your PIN?" sends a code and lets you make a new one.
+- **No repeat setup.** Logging in again, or on a new browser, brings back your family's information
+  instead of asking the setup questions again.
+- **Linking a phone for the person you care for** is a small link on the first screen ("Link this
+  device with a code"); the app no longer says "Ram's phone" before it knows who it is.
+- **Log out** is in More (in the sign-in box), and on the cared-for person's screen behind two taps.
+- **Voice keeps listening** through pauses until you tap the stop button, on phones and in browsers.
+- **Android microphone** works with the phone's normal speech service; if voice stops, it says why.
+- **Talk:** each thing the app understood has **Edit** (words, time, kind) next to the remove button.
+  What you said is kept and shown with what was saved, and in the timeline.
+- **Small AI on Android** is now really inside the app (it was missing from the 0.1 builds).
+- **Small AI in the browser:** Chrome or Edge on a computer with WebGPU can download and use it.
+- The Android app opens on the SamalaCare server address by default.
+- Each Android build is opened on an Android emulator before it is shared, to check it starts.
+
+## 0.1.0 (December 2026)
+
+First version: sign-in, setup as a conversation, voice logging, parent home screen, Meltdown SOS,
+Ram's own screen, family members, on Android, iPhone (TestFlight) and in the browser.
