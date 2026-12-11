@@ -4,6 +4,29 @@ Each Android build is named `SamalaCare-android-v<version>-build<number>.apk`. T
 build number are also shown in the app: at the bottom of the log-in screen, and under **More**.
 The browser version shows its version and the date and time it was built, in the same places.
 
+## 0.4.0 (11 December 2026): phase 2, carers and centres
+
+- **Caregivers.** Care circle → "Add a caregiver or therapist" → Caregiver, with shift hours and
+  days. The caregiver signs up with that mobile number and sees only: Ram's day (now, next, tap when
+  done), Talk, SOS with the calm plan, the help card, "About Ram", and Ram's space. Ram's
+  information comes to their phone 2 hours before the shift and leaves 1 hour after it ends; the
+  server enforces this. Once it has arrived, a full shift works with no internet.
+- **End-of-shift summary.** "End shift and send summary" makes a first draft from what the caregiver
+  logged (done, stars, hard moments, notes). They can change it, add "for tomorrow", and send.
+- **Family replies.** The summary shows on the parents' home screen with quick replies
+  ("Thank you 🙏", "Noted 👍", "Please call me") or a typed one. The caregiver sees the reply.
+- **Therapists and centres.** They see only the help card, the calm plan and their own sessions.
+  "Add a session": type, goals with how each went (Not yet → On his own), what worked, what to try
+  at home. Parents can add sessions too (Ram tab → Therapy and class sessions) and reply.
+- **More than one reward.** Ram tab → Change the rewards. Each reward is for stars in a day or in a
+  week. When Ram earns one, the parent's home screen shows it with a "Given ✓" button.
+- **Ram's story questions.** After 3 PM Ram's phone asks up to three picture questions ("What did
+  you do today?", "Who did you see?", "How was your day?"). "My day" turns his day and his answers
+  into a short story in his own voice, read aloud if he likes.
+- **My space.** Ram tab → Ram's space. Add photos, videos and music (up to 200 MB each). They are
+  kept on Ram's phone, so they open with no internet.
+- Server: needs a one-line nginx change for bigger uploads (see the update steps).
+
 ## 0.3.0 (11 December 2026): phase 1 complete
 
 - **Help card for strangers.** Ram tab → Help card. A few plain lines (what to know, what helps,

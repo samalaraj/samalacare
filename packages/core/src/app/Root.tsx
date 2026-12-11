@@ -17,6 +17,10 @@ import { EditCalmPlan, EditProfile, EditReward, EditRoutine } from '../screens/E
 import { EditHelpCard, ShowHelpCard } from '../screens/Help';
 import { ChangeMobile, EditMember } from '../screens/People';
 import { Background } from './Background';
+import { CaregiverApp, CentreApp } from '../screens/Caregiver';
+import { SessionForm } from '../screens/Session';
+import { ManageMedia } from '../screens/Media';
+import { Sessions } from '../screens/Tabs';
 
 function Loading({ text = 'Getting things ready…' }: { text?: string }) {
   return (
@@ -34,6 +38,8 @@ function Signed() {
   if (c.loading) return <Loading />;
   // Already part of a family on the server: wait for it to arrive on this device, never start setup again.
   if (!c.circleId && session?.person.has_circle) return <Loading text={"Bringing your family's information to this device…\nThe first time on a new device this needs the internet."} />;
+  if (c.role === 'caregiver') return <><Background /><CaregiverApp /></>;
+  if (c.role === 'centre') return <CentreApp />;
   if (!c.circleId) return <Onboarding />;
   return <><Background /><ParentShell /></>;
 }
@@ -66,6 +72,9 @@ function ParentShell() {
     case 'showHelp': return <Wrap><ShowHelpCard /></Wrap>;
     case 'editMember': return <Wrap><EditMember /></Wrap>;
     case 'changeMobile': return <Wrap><ChangeMobile /></Wrap>;
+    case 'session': return <Wrap><SessionForm /></Wrap>;
+    case 'sessions': return <Wrap><Sessions /></Wrap>;
+    case 'media': return <Wrap><ManageMedia /></Wrap>;
   }
 
   const title = tab === 'home' ? `${greeting()}, ${c.myName}` : tab === 'ram' ? c.ramName : tab === 'circle' ? 'Care circle' : 'More';

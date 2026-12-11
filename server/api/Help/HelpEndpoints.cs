@@ -34,9 +34,24 @@ public static class HelpEndpoints
         return Convert.ToBase64String(b).Replace('+', '-').Replace('/', '_').TrimEnd('=');
     }
 
-    private static string ClientIp(HttpContext ctx) =>
-        ctx.Request.Headers["X-Forwarded-For"].FirstOrDefault()?.Split(',')[0].Trim()
-        ?? ctx.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+    /// <summary>The visitor's address: the right-most public address in X-Forwarded-For (added by our own proxies).</summary>
+    private static string ClientIp(HttpContext ctx)
+    {
+        var chain = string.Join(",", ctx.Request.Headers["X-Forwarded-For"].ToArray())
+            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        foreach (var raw in chain.Reverse())
+            if (System.Net.IPAddress.TryParse(raw, out var ip) && !IsPrivate(ip)) return ip.ToString();
+        return ctx.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+    }
+
+    private static bool IsPrivate(System.Net.IPAddress ip)
+    {
+        if (System.Net.IPAddress.IsLoopback(ip)) return true;
+        if (ip.IsIPv4MappedToIPv6) ip = ip.MapToIPv4();
+        var b = ip.GetAddressBytes();
+        if (b.Length == 4) return b[0] == 10 || (b[0] == 172 && b[1] >= 16 && b[1] <= 31) || (b[0] == 192 && b[1] == 168) || (b[0] == 169 && b[1] == 254);
+        return ip.IsIPv6LinkLocal || ip.IsIPv6SiteLocal || (b[0] & 0xFE) == 0xFC;
+    }
 
     public static void Map(WebApplication app)
     {

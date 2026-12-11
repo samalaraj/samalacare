@@ -1,9 +1,11 @@
 import React, { useEffect, useState } from 'react';
-import { Platform, Switch } from 'react-native';
+import { Platform, Switch, View } from 'react-native';
 import { useApp, useCircle } from '../app/AppContext';
 import { Button, Card, Chip, Chips, Field, Label, Notice, Row, Screen, T } from '../ui/kit';
 import { colors } from '../theme';
-import { removeMember, updateMembership } from '../data/actions';
+import { removeMember, setShift, updateMembership } from '../data/actions';
+import { WEEK_DAYS } from '../logic/care';
+import { findTime, hm, minutesOf, showTime } from '../logic/parser';
 import { ApiError } from '../data/api';
 import { useCircleData } from './ParentHome';
 
@@ -21,8 +23,13 @@ export function EditMember() {
   const [alerts, setAlerts] = useState(true);
   const [sure, setSure] = useState(false);
   const [done, setDone] = useState<string | null>(null);
+  const [shift, setShiftF] = useState({ start: '', end: '', days: [] as string[] });
+  const [error, setError] = useState<string | null>(null);
   useEffect(() => {
-    if (m) { setName(m.display_name); setRelation(m.relation ?? ''); setPhone(m.phone ?? ''); setAlerts(m.alerts_on === 1); }
+    if (m) {
+      setName(m.display_name); setRelation(m.relation ?? ''); setPhone(m.phone ?? ''); setAlerts(m.alerts_on === 1);
+      setShiftF({ start: m.shift_start ? showTime(minutesOf(m.shift_start)) : '', end: m.shift_end ? showTime(minutesOf(m.shift_end)) : '', days: (m.shift_days ?? 'mon,tue,wed,thu,fri').split(',').filter(Boolean) });
+    }
   }, [m?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!m) return <Screen><Row><Button variant="ghost" label="‹ Back" onPress={back} /></Row><T mut>This person is no longer in the circle.</T></Screen>;
@@ -32,6 +39,11 @@ export function EditMember() {
 
   const save = async () => {
     if (!db) return;
+    if (m.role === 'caregiver' && c.role === 'owner') {
+      const st = findTime(shift.start); const en = findTime(shift.end);
+      if (!st || !en) { setError('Please type the shift times like 9:00 am and 5:00 pm.'); return; }
+      await setShift(db, m.id, { shift_start: hm(st.minutes), shift_end: hm(en.minutes), shift_days: shift.days.join(',') });
+    }
     await updateMembership(db, m.id, { display_name: name.trim() || m.display_name, relation: relation || undefined, alerts_on: alerts ? 1 : 0, ...(phoneChanged ? { phone: phone.trim() } : {}) });
     setDone(phoneChanged && m.status === 'invited'
       ? `Saved. ${name} can now sign in with ${phone.trim()}. We text them when you're online.`
@@ -56,11 +68,22 @@ export function EditMember() {
               <Chips>{RELATIONS.map((r) => <Chip key={r} label={r[0].toUpperCase() + r.slice(1)} on={relation === r} onPress={() => setRelation(r)} />)}</Chips>
             </>
           ) : null}
+          {m.role === 'caregiver' && c.role === 'owner' ? (
+            <>
+              <Row>
+                <View style={{ flex: 1 }}><Field testID="shift-start" label="Shift starts" value={shift.start} onChangeText={(v) => setShiftF({ ...shift, start: v })} /></View>
+                <View style={{ flex: 1 }}><Field testID="shift-end" label="Shift ends" value={shift.end} onChangeText={(v) => setShiftF({ ...shift, end: v })} /></View>
+              </Row>
+              <Chips>{WEEK_DAYS.map(([k, l]) => <Chip key={k} label={l} on={shift.days.includes(k)} onPress={() => setShiftF({ ...shift, days: shift.days.includes(k) ? shift.days.filter((x) => x !== k) : [...shift.days, k] })} />)}</Chips>
+              <T small mut>{m.display_name} sees {c.ramName}'s day from 2 hours before the shift until 1 hour after.</T>
+            </>
+          ) : null}
           <Field testID="member-phone" label="Mobile number for calls and SOS texts" value={phone} onChangeText={setPhone} keyboardType="phone-pad" />
           {m.status === 'invited' ? <T small mut>They haven't signed in yet. The new number is the one they sign in with.</T> : null}
           <Row><T style={{ flex: 1 }}>Tell them straight away when SOS is used</T><Switch value={alerts} onValueChange={setAlerts} /></Row>
+          {error ? <Notice tone="warn">{error}</Notice> : null}
           <Button testID="member-save" label="Save" disabled={phoneChanged && digits.length < 10} onPress={save} />
-          {!isSelf && m.role === 'family' ? (
+          {!isSelf && m.role !== 'owner' && m.role !== 'ram' && c.role === 'owner' ? (
             sure ? (
               <Card tint={colors.warnBg}>
                 <T>Remove {m.display_name} from {c.ramName}'s circle? They will stop seeing anything new.</T>

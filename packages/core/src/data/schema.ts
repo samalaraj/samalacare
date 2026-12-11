@@ -30,6 +30,10 @@ const membership = new Table(
     invite_phone: column.text,
     alerts_on: column.integer,
     status: column.text,
+    shift_start: column.text,
+    shift_end: column.text,
+    shift_days: column.text,
+    on_shift: column.integer,
     created_at: column.text,
   },
   { indexes: { circle: ['circle_id'], person: ['person_id'] } },
@@ -71,6 +75,22 @@ const help_card = new Table({
   updated_by: column.text,
   updated_at: column.text,
 });
+
+/** Photos, videos and music for Ram's "My space". Files are downloaded to each device for offline use. */
+const media = new Table(
+  {
+    circle_id: column.text,
+    kind: column.text,
+    title: column.text,
+    content_type: column.text,
+    bytes: column.integer,
+    for_ram: column.integer,
+    removed: column.integer,
+    created_by: column.text,
+    created_at: column.text,
+  },
+  { indexes: { circle: ['circle_id'] } },
+);
 
 const routine_item = new Table(
   {
@@ -120,6 +140,7 @@ const event = new Table(
     data: column.text,
     ram_visible: column.integer,
     ref_id: column.text,
+    to_person_id: column.text,
     created_at: column.text,
   },
   { indexes: { circle_at: ['circle_id', 'at'] } },
@@ -135,6 +156,7 @@ export const AppSchema = new Schema({
   calm_plan,
   reward,
   help_card,
+  media,
   event,
 });
 
@@ -147,4 +169,5 @@ export type RoutineItemRow = Database['routine_item'];
 export type CalmPlanRow = Database['calm_plan'];
 export type RewardRow = Database['reward'];
 export type HelpCardRow = Database['help_card'];
+export type MediaRow = Database['media'];
 export type EventRow = Database['event'];

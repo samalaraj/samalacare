@@ -4,7 +4,7 @@
 import { minutesOf } from './parser';
 
 export interface RoutineItem { id: string; time_hm: string | null; label: string | null; icon: string | null; earns_star: number | null; days: string | null; active: number | null }
-export interface Ev { id: string; kind: string | null; at: string | null; text: string | null; data: string | null; ref_id: string | null; by_name: string | null; by_role: string | null; by_person_id: string | null }
+export interface Ev { id: string; kind: string | null; at: string | null; text: string | null; data: string | null; ref_id: string | null; by_name: string | null; by_role: string | null; by_person_id: string | null; to_person_id?: string | null }
 
 const DAY_KEYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
 

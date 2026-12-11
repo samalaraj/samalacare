@@ -2,7 +2,7 @@
   "expo": {
     "name": "SamalaCare",
     "slug": "samalacare",
-    "version": "0.3.0",
+    "version": "0.4.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
@@ -60,6 +60,15 @@
           "microphonePermission": "SamalaCare listens when you tap Talk, so you can tell it about Ram's day."
         }
       ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "SamalaCare lets you choose photos and videos for Ram's own space.",
+          "cameraPermission": false,
+          "microphonePermission": false
+        }
+      ],
+      "expo-video",
       [
         "expo-speech-recognition",
         {

@@ -1,3 +1,4 @@
+import type { ComponentType } from 'react';
 import type { AbstractPowerSyncDatabase } from '@powersync/common';
 
 /**
@@ -58,6 +59,9 @@ export interface PlatformServices {
   /** Called when the person taps a SamalaCare notification button, e.g. "SOS". Returns an unsubscribe function. */
   onAction?(handler: (action: 'sos' | 'help') => void): () => void;
 
+  /** Photos, videos and music for "My space": pick, upload, keep a copy on this device, play. */
+  media?: MediaServices;
+
   /** Registers a handler for the Android back button. Returns an unsubscribe function. */
   onBack?(handler: () => boolean): () => void;
 
@@ -94,4 +98,21 @@ export interface Chimes {
   /** Replaces all chime reminders with these (today's remaining routine). */
   schedule(items: Array<{ at: Date; title: string; body: string }>): Promise<void>;
   cancelAll(): Promise<void>;
+}
+
+export interface PickedFile { uri: string; name: string; type: string; size?: number }
+
+export interface MediaServices {
+  pick(kind: 'photo' | 'video' | 'audio'): Promise<PickedFile | null>;
+  /** Sends the file to the server (multipart form, field "file"). */
+  upload(url: string, token: string, file: PickedFile, fields: Record<string, string>): Promise<{ id: string }>;
+  /** A playable address for a file on this device, downloading it first if needed (so it works offline next time). */
+  local(id: string, url: string, token: string): Promise<string>;
+  /** True if this file is already kept on this device. */
+  has(id: string): Promise<boolean>;
+  forget(id: string): Promise<void>;
+  playAudio(uri: string): void;
+  stopAudio(): void;
+  /** Shows a video with play controls. */
+  Video: ComponentType<{ uri: string }>;
 }

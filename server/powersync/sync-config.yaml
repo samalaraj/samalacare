@@ -1,11 +1,13 @@
 # What each person's phone or browser receives. Enforced by the PowerSync service,
 # not by the app, so a phone can never download data it should not see.
 #
-# - Every signed-in person gets their own person row.
+# - Every signed-in person gets their own person row and their own places in circles.
 # - Parents and family (role owner or family) get everything in Ram's circle.
-# - Ram's own phone (role ram) gets only his screen: routine, calm plan, rewards,
-#   names of his people, and events marked ram_visible (his stars, "Ram says", SOS state).
-# Caregivers and centres come in phase 2 with shift-window rules.
+# - Ram's own phone (role ram) gets only his screen: routine, calm plan, rewards, help card,
+#   names of his people, his media, and events marked ram_visible (his stars, "Ram says", SOS state).
+# - Caregivers get Ram's day, calm plan, help card and media, their own notes and the family's
+#   replies to them, and only around their shift (the server turns on_shift on and off).
+# - Centres and therapists get the help card, the calm plan, and their own sessions and replies.
 #
 # Changes to this file need a restart of the powersync container.
 
@@ -15,7 +17,9 @@ config:
 streams:
   me:
     auto_subscribe: true
-    query: SELECT * FROM person WHERE id = auth.user_id()
+    queries:
+      - SELECT * FROM person WHERE id = auth.user_id()
+      - SELECT * FROM membership WHERE person_id = auth.user_id()
 
   family:
     auto_subscribe: true
@@ -30,6 +34,7 @@ streams:
       - SELECT * FROM calm_plan WHERE circle_id IN my_circles
       - SELECT * FROM reward WHERE circle_id IN my_circles
       - SELECT * FROM help_card WHERE circle_id IN my_circles
+      - SELECT * FROM media WHERE circle_id IN my_circles
       - SELECT * FROM event WHERE circle_id IN my_circles
 
   ram:
@@ -44,4 +49,35 @@ streams:
       - SELECT * FROM calm_plan WHERE circle_id IN ram_circles
       - SELECT * FROM reward WHERE circle_id IN ram_circles
       - SELECT * FROM help_card WHERE circle_id IN ram_circles
+      - SELECT * FROM media WHERE circle_id IN ram_circles AND for_ram = 1
       - SELECT * FROM event WHERE circle_id IN ram_circles AND ram_visible = 1
+
+  caregiver:
+    auto_subscribe: true
+    with:
+      shift_circles: SELECT circle_id FROM membership WHERE person_id = auth.user_id() AND status = 'active' AND role = 'caregiver' AND on_shift = 1
+    queries:
+      - SELECT * FROM circle WHERE id IN shift_circles
+      - SELECT id, circle_id, person_id, role, display_name, relation, phone, status FROM membership WHERE circle_id IN shift_circles
+      - SELECT id, circle_id, name, age, about, loves, hard, helps, version FROM ram_profile WHERE circle_id IN shift_circles
+      - SELECT * FROM routine_item WHERE circle_id IN shift_circles
+      - SELECT * FROM calm_plan WHERE circle_id IN shift_circles
+      - SELECT * FROM reward WHERE circle_id IN shift_circles
+      - SELECT * FROM help_card WHERE circle_id IN shift_circles
+      - SELECT * FROM media WHERE circle_id IN shift_circles AND for_ram = 1
+      - SELECT * FROM event WHERE circle_id IN shift_circles AND ram_visible = 1
+      - SELECT * FROM event WHERE circle_id IN shift_circles AND by_person_id = auth.user_id()
+      - SELECT * FROM event WHERE circle_id IN shift_circles AND to_person_id = auth.user_id()
+
+  centre:
+    auto_subscribe: true
+    with:
+      centre_circles: SELECT circle_id FROM membership WHERE person_id = auth.user_id() AND status = 'active' AND role = 'centre'
+    queries:
+      - SELECT * FROM circle WHERE id IN centre_circles
+      - SELECT id, circle_id, person_id, role, display_name, relation, phone, status FROM membership WHERE circle_id IN centre_circles AND role <> 'caregiver'
+      - SELECT id, circle_id, name, age, version FROM ram_profile WHERE circle_id IN centre_circles
+      - SELECT * FROM calm_plan WHERE circle_id IN centre_circles
+      - SELECT * FROM help_card WHERE circle_id IN centre_circles
+      - SELECT * FROM event WHERE circle_id IN centre_circles AND by_person_id = auth.user_id()
+      - SELECT * FROM event WHERE circle_id IN centre_circles AND to_person_id = auth.user_id()

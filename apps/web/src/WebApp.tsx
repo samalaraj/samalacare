@@ -3,7 +3,7 @@
 import React, { useMemo } from 'react';
 import { View } from 'react-native';
 import { PowerSyncDatabase } from '@powersync/web';
-import { AppSchema, PlatformServices, SamalaApp, SpeechHandlers } from '@samalacare/core';
+import { AppSchema, MediaServices, PickedFile, PlatformServices, SamalaApp, SpeechHandlers } from '@samalacare/core';
 import { makeWebAi } from './webAi';
 
 // Browser versions of the few platform pieces. Everything else is shared with the phone app.
@@ -37,12 +37,71 @@ const webChime = {
   async cancelAll() { while (timers.length) window.clearTimeout(timers.pop()); },
 };
 
+// "My space" in the browser: files are kept in the browser's Cache Storage so they open offline.
+const MEDIA_CACHE = 'samalacare-media-v1';
+const picked = new Map<string, File>();
+const objectUrls = new Map<string, string>();
+let audioEl: HTMLAudioElement | null = null;
+
+const webMedia: MediaServices = {
+  pick(kind) {
+    return new Promise<PickedFile | null>((resolve) => {
+      const input = document.createElement('input');
+      input.type = 'file';
+      input.accept = kind === 'photo' ? 'image/*' : kind === 'video' ? 'video/*' : 'audio/*';
+      input.onchange = () => {
+        const f = input.files?.[0];
+        if (!f) return resolve(null);
+        const uri = URL.createObjectURL(f);
+        picked.set(uri, f);
+        resolve({ uri, name: f.name, type: f.type || 'application/octet-stream', size: f.size });
+      };
+      input.click();
+    });
+  },
+  async upload(url, token, file, fields) {
+    const f = picked.get(file.uri);
+    if (!f) throw new Error('Please choose the file again.');
+    const form = new FormData();
+    for (const [k, v] of Object.entries(fields)) form.append(k, v);
+    form.append('file', f, file.name);
+    let res: Response;
+    try { res = await fetch(url, { method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: form }); }
+    catch { throw new Error("Can't reach SamalaCare right now. Please try again when online."); }
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(body.error ?? (res.status === 413 ? 'That file is too big for the server.' : 'Could not add it. Please try again.'));
+    return { id: body.id ?? fields.id };
+  },
+  async local(id, url, token) {
+    const known = objectUrls.get(id);
+    if (known) return known;
+    const key = `/media-cache/${id}`;
+    const cache = await caches.open(MEDIA_CACHE);
+    let hit = await cache.match(key);
+    if (!hit) {
+      const res = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
+      if (!res.ok) throw new Error('Not available');
+      await cache.put(key, res.clone());
+      hit = res;
+    }
+    const u = URL.createObjectURL(await hit.blob());
+    objectUrls.set(id, u);
+    return u;
+  },
+  async has(id) { return !!(await (await caches.open(MEDIA_CACHE)).match(`/media-cache/${id}`)); },
+  async forget(id) { await (await caches.open(MEDIA_CACHE)).delete(`/media-cache/${id}`); objectUrls.delete(id); },
+  playAudio(uri) { audioEl?.pause(); audioEl = new Audio(uri); audioEl.play().catch(() => undefined); },
+  stopAudio() { audioEl?.pause(); audioEl = null; },
+  Video: ({ uri }: { uri: string }) => React.createElement('video', { src: uri, controls: true, style: { width: '100%', borderRadius: 16, background: '#000' } }),
+};
+
 function makeServices(): PlatformServices {
   const dbs = new Map<string, PowerSyncDatabase>();
   const serverUrl = process.env.NEXT_PUBLIC_SERVER_URL || window.location.origin;
   return {
     ai: makeWebAi(() => serverUrl),
     chime: webChime,
+    media: webMedia,
     platform: 'web',
     // The browser app is served by the same server as the API.
     defaultServerUrl: process.env.NEXT_PUBLIC_SERVER_URL || window.location.origin,

@@ -9,11 +9,13 @@ import { isToday, nowAndNext, openSos, starsToday, starsTotal } from '../logic/d
 import { addEvent, completeRoutine } from '../data/actions';
 import { useCircleData } from './ParentHome';
 import { HelpCardView, useHelpCard } from './Help';
+import { dayStory, rewardStatus, storyAnswers, storyQuestions } from '../logic/care';
+import { MySpace } from './Media';
 
 // Ram's own screen. Calm, predictable, the same layout every day. Only now and next,
 // his stars and his calm corner. No logs, no reports, no adults' messages about him.
 
-type View_ = 'home' | 'stars' | 'calm' | 'success' | 'help';
+type View_ = 'home' | 'stars' | 'calm' | 'success' | 'help' | 'story' | 'space';
 
 export function RamApp() {
   const { db, services } = useApp();
@@ -43,6 +45,7 @@ export function RamApp() {
   const { now: nowItem, next, list, done } = nowAndNext(d.routine, d.events, now);
   const stars = starsToday(d.events, now);
   const goal = d.reward?.stars ?? 10;
+  const rewards = rewardStatus(d.rewards, d.events, now);
 
   const doneWith = async () => {
     if (!db || !c.actor || !nowItem) return;
@@ -65,7 +68,9 @@ export function RamApp() {
         <Button big label="Back" onPress={() => setView('home')} testID="help-back" />
       </Screen>
     );
-  if (view === 'stars') return <MyStars onBack={() => setView('home')} list={list} done={done} stars={stars} goal={goal} reward={d.reward?.name ?? 'your treat'} total={starsTotal(d.events)} />;
+  if (view === 'stars') return <MyStars onBack={() => setView('home')} list={list} done={done} stars={stars} goal={goal} reward={d.reward?.name ?? 'your treat'} total={starsTotal(d.events)} rewards={rewards} />;
+  if (view === 'story') return <MyDayStory onBack={() => setView('home')} />;
+  if (view === 'space') return <MySpace onBack={() => setView('home')} />;
 
   if (view === 'success' && success)
     return (
@@ -79,9 +84,9 @@ export function RamApp() {
           <T large center>Nice one, {c.ramName}. You got a star.</T>
           <Stars count={Math.min(stars, goal)} of={goal} sizePx={30} />
           <T center mut>{stars} star{stars === 1 ? '' : 's'} today{stars < goal ? ` · ${goal - stars} more for ${d.reward?.name ?? 'your treat'}` : ''}</T>
-          {stars >= goal ? (
-            <Card tint={colors.okTint}><T large center>🎁 {goal} stars today! You earned {d.reward?.name ?? 'your treat'}.</T></Card>
-          ) : null}
+          {rewards.filter((r) => r.earned).map((r) => (
+            <Card key={r.id} tint={colors.okTint}><T large center>🎁 {r.stars} stars {r.period}! You earned {r.name}.</T></Card>
+          ))}
         </View>
         <Gap h={20} />
         <Button big label="OK" onPress={() => setView('home')} testID="ram-ok" />
@@ -118,46 +123,80 @@ export function RamApp() {
         <Button testID="ram-help" label="I need help" icon="🙋" variant="secondary" style={{ flex: 1 }} onPress={needHelp} />
       </Row>
       <RamSays />
+      <Row>
+        <Button testID="ram-space" variant="secondary" icon="🖼️" label="My space" style={{ flex: 1 }} onPress={() => setView('space')} />
+        {hour >= 15 ? <Button testID="ram-story" variant="secondary" icon="📖" label="My day" style={{ flex: 1 }} onPress={() => setView('story')} /> : null}
+      </Row>
       <Button testID="ram-help-card" variant="ghost" icon="🪪" label="My help card" onPress={() => setView('help')} />
     </Screen>
   );
 }
 
-/** "Ram says": a few picture answers about his day. Never more than three a day, never after a hard moment. */
+/** "Ram says": a few picture questions about his day. Never more than three a day, never after a hard moment. */
 function RamSays() {
   const { db } = useApp();
   const c = useCircle();
   const d = useCircleData(c.circleId);
-  const [sent, setSent] = useState(false);
-  const today = d.events.filter((e) => e.kind === 'ram_says' && isToday(e.at) && e.by_role === 'ram').length;
+  const [thanks, setThanks] = useState(false);
+  const now = new Date();
+  const answers = storyAnswers(d.events, now);
   const hardRecently = d.events.some((e) => (e.kind === 'sos_open' || e.kind === 'ram_help') && e.at && Date.now() - new Date(e.at).getTime() < 2 * 3600000);
-  if (today >= 3 || hardRecently) return null;
+  const { list, done } = nowAndNext(d.routine, d.events, now);
+  const doneToday = list.filter((i) => done.has(i.id)).map((i) => ({ label: i.label ?? '', icon: iconFor(i.icon) }));
+  const people = d.members.filter((m) => m.role !== 'ram' && m.status === 'active').map((m) => m.display_name);
+  const q = storyQuestions({ now, doneToday, people }).find((x) => !answers.some((a) => a.key === x.key));
+  if (thanks) return <Card tint={colors.okTint}><T center large>Thank you, {c.ramName}.</T></Card>;
+  if (answers.length >= 3 || hardRecently || !q) return null;
   const answer = async (word: string) => {
-    if (db && c.actor) await addEvent(db, c.actor, { kind: 'ram_says', text: word, ramVisible: true, data: { question: 'How are you feeling?' } });
-    setSent(true);
+    if (db && c.actor) await addEvent(db, c.actor, { kind: 'ram_says', text: word, ramVisible: true, data: { question: q.question, key: q.key } });
+    setThanks(true);
+    setTimeout(() => setThanks(false), 2500);
   };
-  if (sent) return <Card tint={colors.okTint}><T center large>Thank you, {c.ramName}. Sent to your family.</T></Card>;
   return (
-    <Card>
-      <T bold center>How are you feeling?</T>
-      <Row style={{ justifyContent: 'space-around' }}>
-        {[['😊', 'Good'], ['😐', 'Okay'], ['😟', 'Not good']].map(([e, w]) => (
-          <Pressable key={w} accessibilityRole="button" accessibilityLabel={w} onPress={() => answer(w)} style={{ alignItems: 'center', padding: 8, minWidth: 80 }} testID={`feel-${w}`}>
-            <Text style={{ fontSize: 44 }}>{e}</Text>
-            <T>{w}</T>
+    <Card testID={`ask-${q.key}`}>
+      <T bold center large>{q.question}</T>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 6 }}>
+        {q.answers.map((a) => (
+          <Pressable key={a.label} accessibilityRole="button" accessibilityLabel={a.label} onPress={() => answer(a.label)} style={{ alignItems: 'center', padding: 8, minWidth: 88 }} testID={`feel-${a.label}`}>
+            <Text style={{ fontSize: 40 }}>{a.icon ?? '🙂'}</Text>
+            <T center>{a.label}</T>
           </Pressable>
         ))}
-      </Row>
+      </View>
     </Card>
   );
 }
 
-function MyStars({ onBack, list, done, stars, goal, reward, total }: { onBack: () => void; list: Array<{ id: string; label: string | null; icon: string | null; time_hm: string | null }>; done: Set<string>; stars: number; goal: number; reward: string; total: number }) {
+/** "My day": a short story of his day in his own voice, read aloud if he likes. */
+function MyDayStory({ onBack }: { onBack: () => void }) {
+  const { services } = useApp();
+  const c = useCircle();
+  const d = useCircleData(c.circleId);
+  const now = new Date();
+  const doneEv = d.events.filter((e) => e.kind === 'routine_done' && e.at && new Date(e.at).toDateString() === now.toDateString());
+  const lines = dayStory({ ramName: c.ramName, done: doneEv.map((e) => ({ label: e.text ?? 'something', at: e.at })), answers: storyAnswers(d.events, now), stars: starsToday(d.events, now) });
+  useEffect(() => () => services.speech.stopSaying(), [services]);
+  return (
+    <Screen>
+      <T title>My day</T>
+      <Card testID="day-story" style={{ padding: 18 }}>
+        {lines.map((l, i) => <T key={i} large>{l}</T>)}
+      </Card>
+      <Button big icon="🔊" label="Read it to me" onPress={() => services.speech.say(lines.join(' '))} testID="story-read" />
+      <Button big variant="secondary" label="Back" onPress={onBack} />
+    </Screen>
+  );
+}
+
+function MyStars({ onBack, list, done, stars, goal, reward, total, rewards }: { onBack: () => void; list: Array<{ id: string; label: string | null; icon: string | null; time_hm: string | null }>; done: Set<string>; stars: number; goal: number; reward: string; total: number; rewards: ReturnType<typeof rewardStatus> }) {
   return (
     <Screen>
       <T title>My stars today</T>
       <Stars count={Math.min(stars, goal)} of={goal} sizePx={32} />
       <T large>{stars} star{stars === 1 ? '' : 's'}{stars < goal ? ` · ${goal - stars} more for ${reward}` : ` · you earned ${reward}!`}</T>
+      {rewards.slice(1).map((r) => (
+        <Card key={r.id}><T large>🎁 {r.name}</T><T>{r.earned ? `You earned it ${r.period}!` : `${r.have} of ${r.stars} stars ${r.period}`}</T></Card>
+      ))}
       {list.map((i) => (
         <Row key={i.id} style={{ paddingVertical: 6 }}>
           <Text style={{ fontSize: 30 }}>{iconFor(i.icon)}</Text>

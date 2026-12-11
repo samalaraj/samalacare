@@ -4,10 +4,12 @@ import { useQuery } from '@powersync/react';
 import { useApp, useCircle, usePending } from '../app/AppContext';
 import { Button, Card, Gap, Label, Row, Screen, T } from '../ui/kit';
 import { colors } from '../theme';
-import { ago, clock, Ev, isToday, needsYou, nowAndNext, openSos, RoutineItem, startOfToday, starsToday, todayAt } from '../logic/day';
+import { ago, clock, Ev, isToday, needsYou, nowAndNext, openSos, parseJson, RoutineItem, startOfToday, starsToday, todayAt } from '../logic/day';
 import { iconFor } from '../logic/icons';
 import { minutesOf, showTime } from '../logic/parser';
-import { completeRoutine } from '../data/actions';
+import { addEvent, completeRoutine } from '../data/actions';
+import { rewardStatus } from '../logic/care';
+import { Replies } from './Session';
 
 export function useCircleData(circleId: string | null) {
   const id = circleId ?? '';
@@ -15,10 +17,10 @@ export function useCircleData(circleId: string | null) {
   // Rounded to the day so the query (and the screen) doesn't restart on every render.
   const since = new Date(startOfToday().getTime() - 8 * 86400000).toISOString();
   const events = useQuery<Ev & { created_at: string }>('SELECT * FROM event WHERE circle_id = ? AND at >= ? ORDER BY at DESC', [id, since]);
-  const reward = useQuery<{ id: string; name: string; stars: number }>('SELECT id, name, stars FROM reward WHERE circle_id = ? AND active = 1 ORDER BY created_at LIMIT 1', [id]);
-  const members = useQuery<{ id: string; person_id: string | null; role: string; display_name: string; relation: string | null; phone: string | null; alerts_on: number; status: string }>(
+  const rewards = useQuery<{ id: string; name: string; stars: number; daily: number | null; icon: string | null }>('SELECT id, name, stars, daily, icon FROM reward WHERE circle_id = ? AND active = 1 ORDER BY created_at', [id]);
+  const members = useQuery<{ id: string; person_id: string | null; role: string; display_name: string; relation: string | null; phone: string | null; alerts_on: number; status: string; shift_start: string | null; shift_end: string | null; shift_days: string | null; on_shift: number | null }>(
     "SELECT * FROM membership WHERE circle_id = ? AND status <> 'removed' ORDER BY created_at", [id]);
-  return { routine: routine.data, events: events.data, reward: reward.data[0] ?? null, members: members.data, loaded: !events.isLoading && !members.isLoading };
+  return { routine: routine.data, events: events.data, reward: rewards.data[0] ?? null, rewards: rewards.data, members: members.data, loaded: !events.isLoading && !members.isLoading };
 }
 
 const STATUS_KINDS = new Set(['routine_done', 'log', 'hard_moment', 'sos_open', 'sos_close', 'ram_help', 'calm_open']);
@@ -35,6 +37,13 @@ export function describe(e: Ev) {
     case 'ram_says': return `Ram says "${e.text ?? ''}"`;
     case 'sos_step': return e.text ?? 'SOS step';
     case 'said': return `${e.by_name ?? 'Someone'} said: "${e.text ?? ''}"`;
+    case 'shift_start': return `${e.by_name ?? 'Caregiver'} started the shift`;
+    case 'shift_end': return `${e.by_name ?? 'Caregiver'} ended the shift`;
+    case 'shift_summary': return `Shift summary from ${e.by_name ?? 'the caregiver'}: ${e.text ?? ''}`;
+    case 'reply': return `${e.by_name ?? 'Family'} replied: "${e.text ?? ''}"`;
+    case 'session': return `${e.text ?? 'Therapy session'}${e.by_name ? ` (${e.by_name})` : ''}`;
+    case 'reward_given': return `${e.text ?? 'Reward'} given`;
+    case 'reward_reached': return `Earned ${e.text ?? 'a reward'}`;
     default: return e.text ?? 'Update';
   }
 }
@@ -67,6 +76,10 @@ export function ParentHome() {
     now,
   });
   const waiting = d.events.filter((e) => pending.has(e.id) && e.kind !== 'star').slice(0, 3);
+  // Summaries and sessions from caregivers and therapists in the last two days.
+  const fromCircle = d.events.filter((e) => (e.kind === 'shift_summary' || (e.kind === 'session' && e.by_role !== 'owner' && e.by_role !== 'family')) && e.at && now.getTime() - new Date(e.at).getTime() < 48 * 3600000).slice(0, 3);
+  const earned = rewardStatus(d.rewards, d.events, now).filter((r) => r.earned && !r.given);
+  const give = async (r: { id: string; name: string }) => { if (db && c.actor) await addEvent(db, c.actor, { kind: 'reward_given', text: r.name, refId: r.id, ramVisible: true }); };
 
   const openNeed = (key: string) => {
     if (key === 'sos') go('sos');
@@ -112,11 +125,28 @@ export function ParentHome() {
 
       {ramSays ? (
         <Card>
-          <Label>{ram} says</Label>
+          <Label>{parseJson<{ question?: string }>(ramSays.data, {}).question ? `${ram} answered: ${parseJson<{ question?: string }>(ramSays.data, {}).question}` : `${ram} says`}</Label>
           <T large>"{ramSays.text}"</T>
           <T small mut>{clock(ramSays.at)}</T>
         </Card>
       ) : null}
+
+      {earned.map((r) => (
+        <Card key={r.id} tint={colors.okTint} testID={`earned-${r.name}`}>
+          <Row>
+            <View style={{ flex: 1 }}><T bold>🎁 {ram} earned {r.name}</T><T small mut>{r.have} stars {r.period}</T></View>
+            <Button label="Given ✓" variant="ok" onPress={() => give(r)} testID={`given-${r.name}`} />
+          </Row>
+        </Card>
+      ))}
+
+      {fromCircle.map((e) => (
+        <Card key={e.id} testID={`from-${e.kind}`}>
+          <Label>{e.kind === 'shift_summary' ? `Summary from ${e.by_name}` : `Session by ${e.by_name}`} · {clock(e.at)}</Label>
+          <T>{e.text}</T>
+          <Replies e={e} canReply />
+        </Card>
+      ))}
 
       {needs.length ? (
         <View style={{ gap: 8 }}>

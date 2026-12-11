@@ -155,6 +155,8 @@ export interface CircleInfo {
   myName: string;
   ramName: string;
   actor: Actor | null;
+  /** This person's own place in the circle (shift hours for caregivers). */
+  member: { id: string; shift_start: string | null; shift_end: string | null; shift_days: string | null; on_shift: number | null } | null;
   me: { id: string; display_name: string | null; backup_email: string | null; backup_skipped_at: string | null; person_code: string | null } | null;
 }
 
@@ -162,8 +164,8 @@ export function useCircle(): CircleInfo {
   const { session } = useApp();
   const personId = session?.person.id ?? '';
   const status = useStatus();
-  const mine = useQuery<{ circle_id: string; role: string; display_name: string }>(
-    "SELECT circle_id, role, display_name FROM membership WHERE person_id = ? AND status = 'active' ORDER BY created_at LIMIT 1",
+  const mine = useQuery<{ id: string; circle_id: string; role: string; display_name: string; shift_start: string | null; shift_end: string | null; shift_days: string | null; on_shift: number | null }>(
+    "SELECT id, circle_id, role, display_name, shift_start, shift_end, shift_days, on_shift FROM membership WHERE person_id = ? AND status = 'active' ORDER BY created_at LIMIT 1",
     [personId],
   );
   const m = mine.data[0];
@@ -178,6 +180,7 @@ export function useCircle(): CircleInfo {
     myName,
     ramName,
     me: me.data[0] ?? null,
+    member: m ? { id: m.id, shift_start: m.shift_start, shift_end: m.shift_end, shift_days: m.shift_days, on_shift: m.on_shift } : null,
     actor: m ? { personId, name: m.role === 'ram' ? ramName : myName, role: m.role, circleId: m.circle_id } : null,
   };
 }

@@ -5,6 +5,7 @@ import { useCircleData } from '../screens/ParentHome';
 import { lockText, useHelpCard } from '../screens/Help';
 import { doneToday, todaysRoutine } from '../logic/day';
 import { minutesOf } from '../logic/parser';
+import { useMedia } from '../screens/Media';
 
 /**
  * Keeps the phone's lock-screen card and gentle chimes in step with the family's data.
@@ -52,6 +53,22 @@ export function Background() {
     if (plan.length) chime.schedule(plan);
     else chime.cancelAll();
   }, [chime, d.loaded, planKey]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Ram's phone (and a caregiver's during the shift): keep a copy of every file in his space, for offline.
+  const media = useMedia(c.circleId);
+  const mediaKey = media.filter((m) => m.for_ram !== 0).map((m) => m.id).join(',');
+  useEffect(() => {
+    const m = services.media;
+    if (!m || !session || !(isRam || c.role === 'caregiver') || !mediaKey) return;
+    let stop = false;
+    (async () => {
+      for (const id of mediaKey.split(',')) {
+        if (stop) return;
+        try { await m.local(id, `${session.serverUrl}/api/media/${id}/file`, session.token); } catch { /* try again next time */ }
+      }
+    })();
+    return () => { stop = true; };
+  }, [mediaKey, services, session?.token, isRam, c.role]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return null;
 }

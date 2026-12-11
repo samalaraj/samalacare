@@ -2,12 +2,12 @@ import React, { useEffect, useState } from 'react';
 import { Pressable, Switch, View } from 'react-native';
 import { useQuery } from '@powersync/react';
 import { useApp, useCircle } from '../app/AppContext';
-import { Button, Card, Field, Label, Notice, Row, Screen, T } from '../ui/kit';
+import { Button, Card, Chip, Chips, Field, Label, Notice, Row, Screen, T } from '../ui/kit';
 import { colors } from '../theme';
 import { parseJson } from '../logic/day';
 import { ACTIVITY_WORDS, iconFor, IconKey, ICONS } from '../logic/icons';
 import { CalmStep, findTime, hm, parseRoutine } from '../logic/parser';
-import { removeRoutineItem, replaceRoutine, saveCalmPlan, saveRamProfile, saveReward, saveRoutineItem, setChimes } from '../data/actions';
+import { removeReward, removeRoutineItem, replaceRoutine, saveCalmPlan, saveRamProfile, saveReward, saveRoutineItem, setChimes } from '../data/actions';
 import { useCircleData } from './ParentHome';
 
 function Top({ title }: { title: string }) {
@@ -170,19 +170,38 @@ export function EditReward() {
   const { db, back } = useApp();
   const c = useCircle();
   const d = useCircleData(c.circleId);
-  const [name, setName] = useState(d.reward?.name ?? '');
-  const [stars, setStars] = useState(String(d.reward?.stars ?? 10));
+  const [editing, setEditing] = useState<{ id?: string; name: string; stars: string; daily: number } | null>(null);
+  if (editing)
+    return (
+      <Screen>
+        <Top title={editing.id ? 'Change reward' : 'New reward'} />
+        <T mut>Pick it together with {c.ramName}, from things he truly loves.</T>
+        <Field testID="reward-name" label="Reward" value={editing.name} onChangeText={(v) => setEditing({ ...editing, name: v })} placeholder="A bag of chips" />
+        <Field testID="reward-stars" label="Stars needed" value={editing.stars} onChangeText={(v) => setEditing({ ...editing, stars: v })} keyboardType="number-pad" />
+        <Chips>
+          <Chip label="In one day" on={editing.daily === 1} onPress={() => setEditing({ ...editing, daily: 1 })} testID="reward-daily" />
+          <Chip label="In one week" on={editing.daily === 0} onPress={() => setEditing({ ...editing, daily: 0 })} testID="reward-weekly" />
+        </Chips>
+        <Button testID="reward-save" label="Save" disabled={!editing.name.trim()} onPress={async () => {
+          if (!db || !c.circleId) return;
+          await saveReward(db, c.circleId, { id: editing.id, name: editing.name.trim(), stars: Math.max(1, Number(editing.stars) || 10), daily: editing.daily });
+          setEditing(null);
+        }} />
+        {editing.id ? <Button variant="ghost" label="Remove this reward" onPress={async () => { if (db && editing.id) await removeReward(db, editing.id); setEditing(null); }} /> : null}
+        <Button variant="ghost" label="Cancel" onPress={() => setEditing(null)} />
+      </Screen>
+    );
   return (
     <Screen>
-      <Top title="Daily reward" />
-      <T mut>Pick it together with {c.ramName}, from things he truly loves.</T>
-      <Field label="Reward" value={name} onChangeText={setName} placeholder="A bag of chips" />
-      <Field label="Stars needed in a day" value={stars} onChangeText={setStars} keyboardType="number-pad" />
-      <Button label="Save" disabled={!name.trim()} onPress={async () => {
-        if (!db || !c.circleId) return;
-        await saveReward(db, c.circleId, { id: d.reward?.id, name: name.trim(), stars: Math.max(1, Number(stars) || 10) });
-        back();
-      }} />
+      <Top title="Rewards" />
+      <T mut>{c.ramName} sees how many stars he has for each reward. Stars are never taken away.</T>
+      {d.rewards.map((r) => (
+        <Card key={r.id} onPress={() => setEditing({ id: r.id, name: r.name, stars: String(r.stars), daily: r.daily ?? 1 })} testID={`reward-${r.name}`}>
+          <Row><T style={{ flex: 1 }}>🎁 {r.name}</T><T mut>{r.stars} stars {(r.daily ?? 1) === 1 ? 'in a day' : 'in a week'}</T></Row>
+        </Card>
+      ))}
+      <Button testID="reward-add" variant="secondary" label="Add a reward" icon="➕" onPress={() => setEditing({ name: '', stars: d.rewards.length ? '30' : '10', daily: d.rewards.length ? 0 : 1 })} />
+      <Button label="Done" onPress={back} />
     </Screen>
   );
 }

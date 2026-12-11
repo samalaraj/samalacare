@@ -14,8 +14,11 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { ExpoSpeechRecognitionModule } from 'expo-speech-recognition';
 import * as Notifications from 'expo-notifications';
 import { createAudioPlayer } from 'expo-audio';
+import * as ImagePicker from 'expo-image-picker';
+import * as DocumentPicker from 'expo-document-picker';
+import { useVideoPlayer, VideoView } from 'expo-video';
 import { PowerSyncDatabase } from '@powersync/react-native';
-import { AppSchema, colors, Chimes, LockScreen, OnDeviceAi, PlatformServices, SamalaApp, SpeechHandlers } from '@samalacare/core';
+import { AppSchema, colors, Chimes, LockScreen, MediaServices, OnDeviceAi, PlatformServices, SamalaApp, SpeechHandlers } from '@samalacare/core';
 import SamalaAi from 'samala-ai';
 
 // Phone versions of the few platform pieces. Every screen is shared with the browser app.
@@ -203,6 +206,58 @@ function smsCode(onCode: (code: string) => void) {
   return () => { sub?.remove(); try { ai.stopSmsConsent?.(); } catch { /* ignore */ } };
 }
 
+// ---------- "My space": photos, videos and music, kept on the phone ----------
+
+const MEDIA_DIR = `${FileSystem.documentDirectory ?? ''}media/`;
+let audio: ReturnType<typeof createAudioPlayer> | null = null;
+
+function PhoneVideo({ uri }: { uri: string }) {
+  const player = useVideoPlayer(uri, (p) => { p.loop = false; });
+  return <VideoView player={player} style={{ width: '100%', aspectRatio: 16 / 9, borderRadius: 16 }} nativeControls />;
+}
+
+const media: MediaServices = {
+  async pick(kind) {
+    if (kind === 'audio') {
+      const r = await DocumentPicker.getDocumentAsync({ type: 'audio/*', copyToCacheDirectory: true });
+      if (r.canceled || !r.assets?.[0]) return null;
+      const a = r.assets[0];
+      return { uri: a.uri, name: a.name, type: a.mimeType ?? 'audio/mpeg', size: a.size };
+    }
+    const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: kind === 'photo' ? ['images'] : ['videos'], quality: 0.8, allowsMultipleSelection: false });
+    if (r.canceled || !r.assets?.[0]) return null;
+    const a = r.assets[0];
+    return { uri: a.uri, name: a.fileName ?? (kind === 'photo' ? 'Photo' : 'Video'), type: a.mimeType ?? (kind === 'photo' ? 'image/jpeg' : 'video/mp4'), size: a.fileSize };
+  },
+  async upload(url, token, file, fields) {
+    const res = await FileSystem.uploadAsync(url, file.uri, {
+      httpMethod: 'POST', uploadType: FileSystem.FileSystemUploadType.MULTIPART, fieldName: 'file', mimeType: file.type,
+      parameters: fields, headers: { Authorization: `Bearer ${token}` },
+    });
+    let body: { id?: string; error?: string } = {};
+    try { body = JSON.parse(res.body); } catch { /* not json */ }
+    if (res.status < 200 || res.status >= 300) throw new Error(body.error ?? (res.status === 413 ? 'That file is too big for the server.' : 'Could not add it. Please try again when online.'));
+    return { id: body.id ?? fields.id };
+  },
+  async local(id, url, token) {
+    const path = `${MEDIA_DIR}${id}`;
+    const info = await FileSystem.getInfoAsync(path);
+    if (info.exists && (info.size ?? 0) > 0) return path;
+    await FileSystem.makeDirectoryAsync(MEDIA_DIR, { intermediates: true }).catch(() => undefined);
+    const res = await FileSystem.downloadAsync(url, `${path}.part`, { headers: { Authorization: `Bearer ${token}` } });
+    if (res.status !== 200) { await FileSystem.deleteAsync(`${path}.part`, { idempotent: true }); throw new Error('Not available'); }
+    await FileSystem.moveAsync({ from: `${path}.part`, to: path });
+    return path;
+  },
+  async has(id) { const i = await FileSystem.getInfoAsync(`${MEDIA_DIR}${id}`); return i.exists; },
+  async forget(id) { await FileSystem.deleteAsync(`${MEDIA_DIR}${id}`, { idempotent: true }); },
+  playAudio(uri) {
+    try { audio?.remove(); audio = createAudioPlayer(uri); audio.play(); } catch { /* ignore */ }
+  },
+  stopAudio() { try { audio?.pause(); audio?.remove(); } catch { /* ignore */ } audio = null; },
+  Video: PhoneVideo,
+};
+
 function makeServices(): PlatformServices {
   const dbs = new Map<string, PowerSyncDatabase>();
   return {
@@ -330,6 +385,7 @@ function makeServices(): PlatformServices {
     ai: makeAi(),
     lockScreen: Platform.OS === 'android' ? lockScreen : undefined,
     chime: chimes,
+    media,
     smsCode,
     onAction,
     onBack(handler) {

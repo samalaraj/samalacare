@@ -2,6 +2,7 @@ using System.Text.Json;
 using Dapper;
 using Npgsql;
 using SamalaCare.Api.Auth;
+using SamalaCare.Api.Care;
 using SamalaCare.Api.Messaging;
 using Microsoft.Extensions.Options;
 
@@ -18,7 +19,7 @@ public record UploadRequest(List<CrudOp> Batch);
 /// A change that is not allowed is skipped (and logged), never retried forever,
 /// so one bad change can't block the rest of the queue on that device.
 /// </summary>
-public class UploadHandler(Db db, AlertService alerts, SmsSender sms, IOptions<SmsOptions> smsOpt, IOptions<AppOptions> appOpt, ILogger<UploadHandler> log)
+public class UploadHandler(Db db, AlertService alerts, SmsSender sms, IOptions<SmsOptions> smsOpt, IOptions<AppOptions> appOpt, IConfiguration config, ILogger<UploadHandler> log)
 {
     public static async Task<IResult> Endpoint(UploadRequest req, HttpContext ctx, SessionService sessions, UploadHandler h)
     {
@@ -30,6 +31,11 @@ public class UploadHandler(Db db, AlertService alerts, SmsSender sms, IOptions<S
 
     private static readonly HashSet<string?> FamilyRoles = new() { "owner", "family" };
     private static readonly HashSet<string> RamEventKinds = new() { "routine_done", "star", "ram_says", "ram_help", "calm_open", "reward_reached" };
+    // What a caregiver may log during a shift, and what a centre or therapist may log.
+    private static readonly HashSet<string> CaregiverEventKinds = new() { "log", "said", "note", "routine_done", "star", "hard_moment", "sos_open", "sos_step", "sos_close", "shift_start", "shift_end", "shift_summary", "session", "reward_reached" };
+    private static readonly HashSet<string> CentreEventKinds = new() { "session", "note", "said", "log" };
+    // Events from caregivers and centres that Ram's own phone may show.
+    private static readonly HashSet<string> RamVisibleKinds = new() { "routine_done", "star", "sos_open", "sos_close", "reward_reached" };
 
     // Columns a device may write, per table. Anything else in the data is ignored.
     private static readonly Dictionary<string, string[]> Writable = new()
@@ -41,10 +47,12 @@ public class UploadHandler(Db db, AlertService alerts, SmsSender sms, IOptions<S
         ["routine_item"] = new[] { "circle_id", "time_hm", "label", "icon", "earns_star", "days", "active" },
         ["calm_plan"] = new[] { "circle_id", "early_signs", "steps", "avoid", "call_after_min" },
         ["reward"] = new[] { "circle_id", "name", "icon", "stars", "daily", "active" },
-        ["event"] = new[] { "circle_id", "kind", "at", "by_name", "by_role", "text", "data", "ram_visible", "ref_id", "created_at" },
+        ["event"] = new[] { "circle_id", "kind", "at", "by_name", "by_role", "text", "data", "ram_visible", "ref_id", "to_person_id", "created_at" },
+        // Media rows are made by the upload endpoint; a device may only rename, share with Ram, or remove.
+        ["media"] = new[] { "circle_id", "title", "for_ram", "removed" },
     };
 
-    private static readonly HashSet<string> IntColumns = new() { "age", "earns_star", "active", "call_after_min", "stars", "daily", "ram_visible", "alerts_on", "chimes", "on_lock" };
+    private static readonly HashSet<string> IntColumns = new() { "age", "earns_star", "active", "call_after_min", "stars", "daily", "ram_visible", "alerts_on", "chimes", "on_lock", "for_ram", "removed" };
     private static readonly HashSet<string> TimeColumns = new() { "at", "created_at", "backup_skipped_at" };
 
     public async Task<int> ApplyAsync(string me, List<CrudOp> batch)
@@ -155,18 +163,32 @@ public class UploadHandler(Db db, AlertService alerts, SmsSender sms, IOptions<S
                 if (role is null) return false;
                 var kind = Str(d, "kind") ?? "note";
                 if (role == "ram" && !RamEventKinds.Contains(kind)) return false;
+                if (role == "centre" && !CentreEventKinds.Contains(kind)) return false;
+                if (role == "caregiver")
+                {
+                    if (!CaregiverEventKinds.Contains(kind)) return false;
+                    // Only during their shift window (checked by when it happened, so offline notes still arrive later).
+                    var shift = await c.QueryFirstAsync<(string? S, string? E, string? D)>(
+                        "SELECT shift_start, shift_end, shift_days FROM membership WHERE circle_id=@circleId AND person_id=@me AND status='active'", new { circleId, me });
+                    var when = d.TryGetValue("at", out var atCheck) ? (DateTimeOffset)Value("at", atCheck)! : DateTimeOffset.UtcNow;
+                    if (!ShiftWindow.Contains(shift.S, shift.E, shift.D, when, ShiftWindow.Zone(config))) return false;
+                }
+                if (kind == "reply" && !FamilyRoles.Contains(role)) return false;
                 var byName = Str(d, "by_name");
                 var at = d.TryGetValue("at", out var atEl) ? (DateTimeOffset)Value("at", atEl)! : DateTimeOffset.UtcNow;
+                var asked = d.TryGetValue("ram_visible", out var rv) ? (long)(Value("ram_visible", rv) ?? 0L) : 0L;
+                var ramVisible = role == "ram" ? 1L : FamilyRoles.Contains(role) ? asked : (RamVisibleKinds.Contains(kind) ? asked : 0L);
                 var inserted = await c.ExecuteAsync(@"
-                    INSERT INTO event(id, circle_id, kind, at, by_person_id, by_name, by_role, text, data, ram_visible, ref_id)
-                    VALUES (@id, @circleId, @kind, @at, @me, @byName, @role, @text, @data, @ramVisible, @refId)
+                    INSERT INTO event(id, circle_id, kind, at, by_person_id, by_name, by_role, text, data, ram_visible, ref_id, to_person_id)
+                    VALUES (@id, @circleId, @kind, @at, @me, @byName, @role, @text, @data, @ramVisible, @refId, @toPerson)
                     ON CONFLICT (id) DO NOTHING",
                     new
                     {
                         id = op.Id, circleId, kind, at, me, byName, role,
                         text = Str(d, "text"), data = Str(d, "data"),
-                        ramVisible = role == "ram" ? 1 : (d.TryGetValue("ram_visible", out var rv) ? (long)(Value("ram_visible", rv) ?? 0L) : 0L),
+                        ramVisible,
                         refId = Str(d, "ref_id"),
+                        toPerson = Str(d, "to_person_id"),
                     });
                 if (inserted > 0 && kind is "sos_open" or "ram_help")
                     alerts.Fire(circleId!, kind, me, byName, at);
@@ -190,6 +212,21 @@ public class UploadHandler(Db db, AlertService alerts, SmsSender sms, IOptions<S
             case "reward":
             case "help_card":
                 return await FamilyRecordAsync(c, me, op, d);
+
+            case "media":
+            {
+                // Rows are made by the upload endpoint; here only changes to an existing one.
+                var exists = await c.ExecuteScalarAsync<string?>("SELECT circle_id FROM media WHERE id=@Id", new { op.Id });
+                if (exists is null || op.Op == "PUT" || !FamilyRoles.Contains(await RoleAsync(c, me, exists))) return false;
+                if (op.Op == "DELETE") { await c.ExecuteAsync("UPDATE media SET removed=1 WHERE id=@Id", new { op.Id }); return true; }
+                var p = new DynamicParameters();
+                p.Add("id", op.Id);
+                var sets = new List<string>();
+                foreach (var k in new[] { "title", "for_ram", "removed" })
+                    if (d.ContainsKey(k)) { sets.Add($"{k}=@{k}"); p.Add(k, Value(k, d[k])); }
+                if (sets.Count > 0) await c.ExecuteAsync($"UPDATE media SET {string.Join(",", sets)} WHERE id=@id", p);
+                return true;
+            }
         }
         return false;
     }
@@ -272,21 +309,24 @@ public class UploadHandler(Db db, AlertService alerts, SmsSender sms, IOptions<S
                     new { id = op.Id, circleId, me, name = Str(d, "display_name") ?? "Parent", relation = Str(d, "relation"), phone });
                 return true;
             }
-            if (role == "family" && myRole == "owner")
+            if (role is "family" or "caregiver" or "centre" && myRole == "owner")
             {
                 var invite = OtpService.NormaliseMobile(Str(d, "invite_phone"));
                 if (invite is null) return false;
                 // Already a SamalaCare user? Then they join straight away.
                 var existingPerson = await c.ExecuteScalarAsync<string?>(
                     "SELECT person_id FROM sign_in_method WHERE kind='mobile' AND value=@invite AND removed_at IS NULL", new { invite });
-                var name = Str(d, "display_name") ?? "Family";
-                await c.ExecuteAsync(@"INSERT INTO membership(id, circle_id, person_id, role, display_name, relation, phone, invite_phone, alerts_on, status)
-                    VALUES (@id, @circleId, @existingPerson, 'family', @name, @relation, @invite, @invite, @alerts, @status)",
+                var name = Str(d, "display_name") ?? (role == "family" ? "Family" : role == "centre" ? "Therapist" : "Caregiver");
+                await c.ExecuteAsync(@"INSERT INTO membership(id, circle_id, person_id, role, display_name, relation, phone, invite_phone, alerts_on, status, shift_start, shift_end, shift_days)
+                    VALUES (@id, @circleId, @existingPerson, @role, @name, @relation, @invite, @invite, @alerts, @status, @shiftStart, @shiftEnd, @shiftDays)",
                     new
                     {
-                        id = op.Id, circleId, existingPerson, name, relation = Str(d, "relation"), invite,
-                        alerts = d.TryGetValue("alerts_on", out var a) ? (long)(Value("alerts_on", a) ?? 1L) : 1L,
+                        id = op.Id, circleId, existingPerson, role, name, relation = Str(d, "relation"), invite,
+                        alerts = d.TryGetValue("alerts_on", out var a) ? (long)(Value("alerts_on", a) ?? 1L) : (role == "family" ? 1L : 0L),
                         status = existingPerson is null ? "invited" : "active",
+                        shiftStart = role == "caregiver" ? Str(d, "shift_start") : null,
+                        shiftEnd = role == "caregiver" ? Str(d, "shift_end") : null,
+                        shiftDays = role == "caregiver" ? Str(d, "shift_days") : null,
                     });
                 await SendInviteAsync(c, me, circleId!, invite);
                 return true;
@@ -312,6 +352,10 @@ public class UploadHandler(Db db, AlertService alerts, SmsSender sms, IOptions<S
         var sets = new List<string>();
         foreach (var k in new[] { "display_name", "relation", "alerts_on" })
             if (d.ContainsKey(k)) { sets.Add($"{k}=@{k}"); p.Add(k, Value(k, d[k])); }
+        // Shift hours: set by a parent only.
+        if (isOwner && existingRole == "caregiver")
+            foreach (var k in new[] { "shift_start", "shift_end", "shift_days" })
+            if (d.ContainsKey(k)) { sets.Add($"{k}=@{k}"); p.Add(k, Value(k, d[k])); }
         string? newInvite = null;
         if (d.ContainsKey("phone"))
         {
@@ -328,7 +372,7 @@ public class UploadHandler(Db db, AlertService alerts, SmsSender sms, IOptions<S
                 newInvite = claimed is null ? phone : null;
             }
         }
-        if (isOwner && Str(d, "status") == "removed" && existingRole is not ("owner" or "ram")) sets.Add("status='removed'");
+        if (isOwner && Str(d, "status") == "removed" && existingRole is not ("owner" or "ram")) sets.Add("status='removed', on_shift=0");
         if (sets.Count > 0) await c.ExecuteAsync($"UPDATE membership SET {string.Join(",", sets)} WHERE id=@id", p);
         if (newInvite is not null) await SendInviteAsync(c, me, cid, newInvite);
         return true;

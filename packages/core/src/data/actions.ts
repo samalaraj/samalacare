@@ -30,14 +30,14 @@ export interface Actor { personId: string; name: string; role: string; circleId:
 export async function addEvent(
   db: AbstractPowerSyncDatabase,
   who: Actor,
-  e: { kind: string; at?: string; text?: string | null; data?: unknown; ramVisible?: boolean; refId?: string | null; id?: string },
+  e: { kind: string; at?: string; text?: string | null; data?: unknown; ramVisible?: boolean; refId?: string | null; id?: string; toPersonId?: string | null },
 ) {
   const id = e.id ?? uuid();
   await db.execute(
-    `INSERT INTO event (id, circle_id, kind, at, by_person_id, by_name, by_role, text, data, ram_visible, ref_id, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO event (id, circle_id, kind, at, by_person_id, by_name, by_role, text, data, ram_visible, ref_id, to_person_id, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [id, who.circleId, e.kind, e.at ?? nowIso(), who.personId, who.name, who.role, e.text ?? null,
-      e.data === undefined ? null : JSON.stringify(e.data), e.ramVisible ? 1 : 0, e.refId ?? null, nowIso()],
+      e.data === undefined ? null : JSON.stringify(e.data), e.ramVisible ? 1 : 0, e.refId ?? null, e.toPersonId ?? null, nowIso()],
   );
   return id;
 }
@@ -147,19 +147,43 @@ export async function saveCalmPlan(db: AbstractPowerSyncDatabase, circleId: stri
   }
 }
 
-export async function saveReward(db: AbstractPowerSyncDatabase, circleId: string, r: { id?: string; name: string; stars: number; icon?: string }) {
-  if (r.id) await db.execute('UPDATE reward SET name = ?, stars = ? WHERE id = ?', [r.name, r.stars, r.id]);
+export async function saveReward(db: AbstractPowerSyncDatabase, circleId: string, r: { id?: string; name: string; stars: number; icon?: string; daily?: number }) {
+  if (r.id) await db.execute('UPDATE reward SET name = ?, stars = ?, daily = ? WHERE id = ?', [r.name, r.stars, r.daily ?? 1, r.id]);
   else
-    await db.execute('INSERT INTO reward (id, circle_id, name, icon, stars, daily, active, created_at) VALUES (?, ?, ?, ?, ?, 1, 1, ?)',
-      [uuid(), circleId, r.name, r.icon ?? 'gift', r.stars, nowIso()]);
+    await db.execute('INSERT INTO reward (id, circle_id, name, icon, stars, daily, active, created_at) VALUES (?, ?, ?, ?, ?, ?, 1, ?)',
+      [uuid(), circleId, r.name, r.icon ?? 'gift', r.stars, r.daily ?? 1, nowIso()]);
+}
+
+export async function removeReward(db: AbstractPowerSyncDatabase, id: string) {
+  await db.execute('UPDATE reward SET active = 0 WHERE id = ?', [id]);
+}
+
+export async function updateMedia(db: AbstractPowerSyncDatabase, id: string, m: { title?: string; for_ram?: number; removed?: number }) {
+  const cols = Object.entries(m).filter(([, v]) => v !== undefined);
+  if (!cols.length) return;
+  await db.execute(`UPDATE media SET ${cols.map(([k]) => `${k} = ?`).join(', ')} WHERE id = ?`, [...cols.map(([, v]) => v), id]);
 }
 
 export async function addFamilyMember(db: AbstractPowerSyncDatabase, circleId: string, m: { name: string; relation: string; mobile: string }) {
+  await addPerson(db, circleId, { ...m, role: 'family' });
+}
+
+/** Adds family, a caregiver (with shift hours) or a therapist/centre. They join when they sign in with this number. */
+export async function addPerson(
+  db: AbstractPowerSyncDatabase,
+  circleId: string,
+  m: { name: string; relation: string; mobile: string; role: 'family' | 'caregiver' | 'centre'; shift_start?: string; shift_end?: string; shift_days?: string },
+) {
   await db.execute(
-    `INSERT INTO membership (id, circle_id, person_id, role, display_name, relation, phone, invite_phone, alerts_on, status, created_at)
-     VALUES (?, ?, NULL, 'family', ?, ?, ?, ?, 1, 'invited', ?)`,
-    [uuid(), circleId, m.name, m.relation, m.mobile, m.mobile, nowIso()],
+    `INSERT INTO membership (id, circle_id, person_id, role, display_name, relation, phone, invite_phone, alerts_on, status, shift_start, shift_end, shift_days, on_shift, created_at)
+     VALUES (?, ?, NULL, ?, ?, ?, ?, ?, ?, 'invited', ?, ?, ?, 0, ?)`,
+    [uuid(), circleId, m.role, m.name, m.relation, m.mobile, m.mobile, m.role === 'family' ? 1 : 0,
+      m.shift_start ?? null, m.shift_end ?? null, m.shift_days ?? null, nowIso()],
   );
+}
+
+export async function setShift(db: AbstractPowerSyncDatabase, id: string, s: { shift_start: string; shift_end: string; shift_days: string }) {
+  await db.execute('UPDATE membership SET shift_start = ?, shift_end = ?, shift_days = ? WHERE id = ?', [s.shift_start, s.shift_end, s.shift_days, id]);
 }
 
 export async function updateMembership(db: AbstractPowerSyncDatabase, id: string, m: { display_name?: string; phone?: string; alerts_on?: number; relation?: string }) {

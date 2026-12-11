@@ -1,3 +1,10 @@
+# Keep the visitor's address when an nginx in front of us (on this server) passes it on.
+{
+	servers {
+		trusted_proxies static private_ranges
+	}
+}
+
 # SITE_ADDRESS is your domain normally (Caddy gets the https certificate itself).
 # Behind an existing nginx it is ":80" (plain http inside the server; nginx does https).
 {$SITE_ADDRESS} {

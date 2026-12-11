@@ -6,10 +6,12 @@ import { Button, Card, Chip, Chips, Divider, Field, Gap, Label, Notice, Row, Scr
 import { colors } from '../theme';
 import { ago, clock, Ev, parseJson, starsToday, starsTotal, todaysRoutine } from '../logic/day';
 import { iconFor } from '../logic/icons';
-import { minutesOf, showTime, CalmStep } from '../logic/parser';
-import { addFamilyMember, saveConsent, updateMembership } from '../data/actions';
+import { findTime, hm, minutesOf, showTime, CalmStep } from '../logic/parser';
+import { addPerson, saveConsent, updateMembership } from '../data/actions';
+import { shiftText, WEEK_DAYS } from '../logic/care';
 import { ApiError } from '../data/api';
 import { describe, useCircleData } from './ParentHome';
+import { Replies, SessionCard } from './Session';
 
 // ---------- Ram tab ----------
 
@@ -22,6 +24,7 @@ export function RamTab() {
   const p = profile.data[0];
   const steps = parseJson<CalmStep[]>(plan.data[0]?.steps, []);
   const routine = todaysRoutine(d.routine);
+  const sessionCount = d.events.filter((e) => e.kind === 'session').length;
 
   return (
     <Screen>
@@ -57,15 +60,23 @@ export function RamTab() {
         <Button variant="ghost" label="Change the calm plan" onPress={() => go('editCalmPlan')} testID="edit-plan" />
       </Card>
 
+      <Card onPress={() => go('media')} testID="open-media">
+        <Row><View style={{ flex: 1 }}><T bold>{c.ramName}'s space</T><T small mut>Photos, videos and music on his phone, even offline</T></View><T bold style={{ color: colors.pri }}>Open</T></Row>
+      </Card>
+
+      <Card onPress={() => go('sessions')} testID="open-sessions">
+        <Row><View style={{ flex: 1 }}><T bold>Therapy and class sessions</T><T small mut>{sessionCount ? `${sessionCount} in the last week` : 'Add one after each session, or invite the therapist'}</T></View><T bold style={{ color: colors.pri }}>Open</T></Row>
+      </Card>
+
       <Card onPress={() => go('helpCard')} testID="open-help-card">
         <Row><View style={{ flex: 1 }}><T bold>Help card for strangers</T><T small mut>Lock screen of {c.ramName}'s phone, and a QR code for his bag</T></View><T bold style={{ color: colors.pri }}>Open</T></Row>
       </Card>
 
       <Card>
-        <Label>Stars and reward</Label>
-        <T>{d.reward ? `${d.reward.stars} stars in a day = ${d.reward.name}` : 'No reward yet'}</T>
+        <Label>Stars and rewards</Label>
+        {d.rewards.length ? d.rewards.map((r) => <T key={r.id}>🎁 {r.stars} stars {(r.daily ?? 1) === 1 ? 'in a day' : 'in a week'} = {r.name}</T>) : <T>No reward yet</T>}
         <T small mut>{starsTotal(d.events)} stars this week. Stars are never taken away.</T>
-        <Button variant="ghost" label="Change the reward" onPress={() => go('editReward')} />
+        <Button testID="edit-rewards" variant="ghost" label="Change the rewards" onPress={() => go('editReward')} />
       </Card>
     </Screen>
   );
@@ -119,7 +130,7 @@ export function CircleTab() {
           <Row>
             <View style={{ flex: 1 }}>
               <T bold>{m.display_name}{m.person_id === c.actor?.personId ? ' (you)' : ''}</T>
-              <T small mut>{m.role === 'ram' ? `${c.ramName} himself` : m.role === 'owner' ? 'Parent · set up the circle' : m.relation ?? m.role}{m.status === 'invited' ? ' · invited, not signed in yet' : ''}</T>
+              <T small mut>{m.role === 'ram' ? `${c.ramName} himself` : m.role === 'owner' ? 'Parent · set up the circle' : m.role === 'caregiver' ? `Caregiver · ${shiftText(m)}` : m.role === 'centre' ? `${m.relation || 'Therapist or centre'}` : m.relation ?? m.role}{m.status === 'invited' ? ' · invited, not signed in yet' : ''}</T>
               {m.phone ? <T small mut>{m.phone}</T> : null}
               {m.role !== 'ram' && (isOwner || m.person_id === c.actor?.personId) ? (
                 <Pressable accessibilityRole="button" onPress={() => go('editMember', { id: m.id })} testID={`edit-member-${m.display_name}`} style={{ paddingVertical: 6 }}>
@@ -136,41 +147,81 @@ export function CircleTab() {
           </Row>
         </Card>
       ))}
-      {isOwner ? <Button testID="add-family" label="Add family member" icon="➕" onPress={() => go('addFamily')} /> : null}
+      {isOwner ? <Button testID="add-family" label="Add family member" icon="➕" onPress={() => go('addFamily', { role: 'family' })} /> : null}
+      {isOwner ? <Button testID="add-caregiver" variant="secondary" label="Add a caregiver or therapist" icon="🤝" onPress={() => go('addFamily', { role: 'caregiver' })} /> : null}
       <Button testID="setup-ram-phone" variant="secondary" label={`Set up ${c.ramName}'s phone`} icon="📱" onPress={() => go('ramPhone')} />
-      <Notice>Caregivers, therapists and centres join in the next phase, with their own shift-time view.</Notice>
+      <Notice>Caregivers see {c.ramName}'s day only around their shift. Therapists and centres see only the help card, the calm plan and their own sessions.</Notice>
     </Screen>
   );
 }
 
 export function AddFamily() {
-  const { db, back } = useApp();
+  const { db, back, route } = useApp();
   const c = useCircle();
+  const [role, setRole] = useState<'family' | 'caregiver' | 'centre'>((route.params?.role as 'family' | 'caregiver' | 'centre') ?? 'family');
   const [name, setName] = useState('');
   const [relation, setRelation] = useState('mother');
   const [mobile, setMobile] = useState('');
+  const [shift, setShift] = useState({ start: '9:00 am', end: '5:00 pm', days: ['mon', 'tue', 'wed', 'thu', 'fri'] });
   const [saved, setSaved] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const valid = name.trim() && mobile.replace(/\D/g, '').length >= 10;
+  const roleWord = role === 'family' ? 'family member' : role === 'caregiver' ? 'caregiver' : 'therapist or centre';
+  const save = async () => {
+    if (!db || !c.circleId) return;
+    let extra = {};
+    if (role === 'caregiver') {
+      const s = findTime(shift.start); const e = findTime(shift.end);
+      if (!s || !e) { setError('Please type the shift times like 9:00 am and 5:00 pm.'); return; }
+      extra = { shift_start: hm(s.minutes), shift_end: hm(e.minutes), shift_days: shift.days.join(',') };
+    }
+    await addPerson(db, c.circleId, { name: name.trim(), relation: role === 'family' ? relation : role === 'caregiver' ? 'caregiver' : relation, mobile: mobile.trim(), role, ...extra });
+    setSaved(true);
+  };
   return (
     <Screen>
       <Row><Button variant="ghost" label="‹ Back" onPress={back} /></Row>
-      <T title>Add family member</T>
+      <T title>Add someone to {c.ramName}'s circle</T>
       {saved ? (
         <>
-          <Card tint={colors.okTint}><T style={{ color: colors.ok }}>{name} is added. When they sign in with {mobile}, they will see {c.ramName}'s circle. They also get SOS alerts.</T></Card>
+          <Card tint={colors.okTint}><T style={{ color: colors.ok }}>{role === 'family'
+            ? `${name} is added. When they sign in with ${mobile}, they will see ${c.ramName}'s circle. They also get SOS alerts.`
+            : role === 'caregiver'
+              ? `${name} is added. When they sign in with ${mobile}, they see ${c.ramName}'s day, calm plan and help card, only around their shift (${shiftText({ shift_start: findTime(shift.start) ? hm(findTime(shift.start)!.minutes) : null, shift_end: findTime(shift.end) ? hm(findTime(shift.end)!.minutes) : null, shift_days: shift.days.join(',') })}).`
+              : `${name} is added. When they sign in with ${mobile}, they can add therapy sessions and see ${c.ramName}'s help card and calm plan. Nothing else.`}</T></Card>
           <Button label="Done" onPress={back} />
         </>
       ) : (
         <>
-          <Field testID="family-name" label={`What does ${c.ramName} call them?`} value={name} onChangeText={setName} placeholder="Mum" />
-          <Label>Who are they?</Label>
-          <Chips>{['mother', 'father', 'sister', 'brother', 'grandparent', 'guardian'].map((r) => <Chip key={r} label={r[0].toUpperCase() + r.slice(1)} on={relation === r} onPress={() => setRelation(r)} />)}</Chips>
+          <Chips>
+            <Chip testID="role-family" label="Family" on={role === 'family'} onPress={() => setRole('family')} />
+            <Chip testID="role-caregiver" label="Caregiver" on={role === 'caregiver'} onPress={() => setRole('caregiver')} />
+            <Chip testID="role-centre" label="Therapist or centre" on={role === 'centre'} onPress={() => { setRole('centre'); setRelation('Speech therapist'); }} />
+          </Chips>
+          <T small mut>{role === 'family' ? 'Sees everything about ' + c.ramName + ' and gets SOS alerts.'
+            : role === 'caregiver' ? `Sees ${c.ramName}'s day, calm plan and help card, only around their shift. Sends you a summary at the end.`
+            : `Adds therapy sessions and sees the help card and calm plan. Nothing else.`}</T>
+          <Field testID="family-name" label={role === 'family' ? `What does ${c.ramName} call them?` : 'Name'} value={name} onChangeText={setName} placeholder={role === 'family' ? 'Mum' : role === 'caregiver' ? 'Lakshmi' : 'Dr. Meera'} />
+          {role === 'family' ? (
+            <>
+              <Label>Who are they?</Label>
+              <Chips>{['mother', 'father', 'sister', 'brother', 'grandparent', 'guardian'].map((r) => <Chip key={r} label={r[0].toUpperCase() + r.slice(1)} on={relation === r} onPress={() => setRelation(r)} />)}</Chips>
+            </>
+          ) : role === 'centre' ? (
+            <Field testID="centre-kind" label="What do they do?" value={relation} onChangeText={setRelation} placeholder="Speech therapist" />
+          ) : (
+            <>
+              <Row>
+                <View style={{ flex: 1 }}><Field testID="shift-start" label="Shift starts" value={shift.start} onChangeText={(v) => setShift({ ...shift, start: v })} /></View>
+                <View style={{ flex: 1 }}><Field testID="shift-end" label="Shift ends" value={shift.end} onChangeText={(v) => setShift({ ...shift, end: v })} /></View>
+              </Row>
+              <Label>Days</Label>
+              <Chips>{WEEK_DAYS.map(([k, l]) => <Chip key={k} label={l} on={shift.days.includes(k)} onPress={() => setShift({ ...shift, days: shift.days.includes(k) ? shift.days.filter((x) => x !== k) : [...shift.days, k] })} />)}</Chips>
+            </>
+          )}
           <Field testID="family-mobile" label="Their mobile number" value={mobile} onChangeText={setMobile} keyboardType="phone-pad" placeholder="98765 43210" />
-          <Button testID="family-save" label="Add" disabled={!valid} onPress={async () => {
-            if (!db || !c.circleId) return;
-            await addFamilyMember(db, c.circleId, { name: name.trim(), relation, mobile: mobile.trim() });
-            setSaved(true);
-          }} />
+          {error ? <Notice tone="warn">{error}</Notice> : null}
+          <Button testID="family-save" label={`Add ${roleWord}`} disabled={!valid} onPress={save} />
           <T small mut>We send them a text when you're online. Works offline too: it sends later.</T>
         </>
       )}
@@ -367,6 +418,26 @@ export function ChangePin() {
           <Button testID="save-pin" label="Save PIN" busy={busy} disabled={pin.length < 4 || pin2.length < 4} onPress={save} />
         </>
       )}
+    </Screen>
+  );
+}
+
+export function Sessions() {
+  const { back, go } = useApp();
+  const c = useCircle();
+  const sessions = useQuery<Ev>("SELECT * FROM event WHERE circle_id = ? AND kind = 'session' ORDER BY at DESC LIMIT 30", [c.circleId ?? '']);
+  return (
+    <Screen>
+      <Row><Button variant="ghost" label="‹ Back" onPress={back} /></Row>
+      <T title>{c.ramName}'s sessions</T>
+      <Button testID="add-session" icon="📝" label="Add a session" onPress={() => go('session')} />
+      {sessions.data.length === 0 ? <T mut>No sessions yet. Therapists you add in Care circle can add their own.</T> : null}
+      {sessions.data.map((e) => (
+        <View key={e.id} style={{ gap: 4 }}>
+          <SessionCard e={e} />
+          <Replies e={e} canReply={e.by_person_id !== c.actor?.personId} />
+        </View>
+      ))}
     </Screen>
   );
 }

@@ -1,6 +1,7 @@
 using SamalaCare.Api;
 using SamalaCare.Api.Auth;
 using SamalaCare.Api.Help;
+using SamalaCare.Api.Care;
 using SamalaCare.Api.Messaging;
 using SamalaCare.Api.Sync;
 
@@ -20,6 +21,7 @@ builder.Services.AddSingleton<EmailSender>();
 builder.Services.AddSingleton<AlertService>();
 builder.Services.AddSingleton<UploadHandler>();
 builder.Services.AddHttpClient();
+builder.Services.AddHostedService<ShiftService>();
 
 var origins = (builder.Configuration["App:AllowedOrigins"] ?? "")
     .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
@@ -53,6 +55,7 @@ app.MapGet("/.well-known/jwks.json", (SigningKeys keys) => Results.Json(keys.Jwk
 
 AuthEndpoints.Map(app);
 HelpEndpoints.Map(app);
+MediaEndpoints.Map(app);
 app.MapPost("/api/sync/upload", UploadHandler.Endpoint);
 
 app.Run();
