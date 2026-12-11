@@ -359,3 +359,61 @@ Database changes apply automatically when the middle layer starts.
 - **Never run** `docker compose down -v`. The `-v` deletes all data.
 - The https certificate renews itself.
 - The server's signing key (which keeps people signed in) is kept in the `apikeys` volume. If it is lost, everyone simply signs in again.
+
+---
+
+## Part 11. Google Play internal testing (for the pilot families)
+
+Internal testing lets up to 100 people you invite install SamalaCare from Google Play, with automatic updates. It works straight away on a new developer account. A public release (Production) needs a closed test with 12 testers for 14 days first; that is not needed for the pilot.
+
+### a. Make your own signing key (once, about 5 minutes)
+
+Every Play Store build must be signed with the same key, for ever. Run this on your server (it uses Docker, which is already there):
+
+```bash
+mkdir -p ~/samalacare-key && cd ~/samalacare-key
+docker run --rm -it -v "$PWD":/k -w /k eclipse-temurin:17 keytool -genkeypair -v \
+  -keystore samalacare-upload.keystore -alias samalacare -keyalg RSA -keysize 2048 -validity 10000
+```
+
+It asks for a password (type one you will keep, twice) and your name and organisation (any answers are fine). Then:
+
+```bash
+base64 -w0 samalacare-upload.keystore > keystore-base64.txt
+cat keystore-base64.txt
+```
+
+**Keep `samalacare-upload.keystore` and the password safe, with a copy off the server** (for example on a USB stick). Without them you cannot update the app on Google Play.
+
+### b. Add the key to GitHub
+
+Repository **Settings**, then **Secrets and variables**, then **Actions**, **Secrets** tab, **New repository secret**:
+
+| Name | Value |
+|---|---|
+| `ANDROID_KEYSTORE_BASE64` | the long text that `cat keystore-base64.txt` printed |
+| `ANDROID_KEYSTORE_PASSWORD` | the password you typed |
+| `ANDROID_KEY_ALIAS` | `samalacare` |
+| `ANDROID_KEY_PASSWORD` | the same password |
+
+From the next build on, each Android run makes two files: the usual APK, and `SamalaCare-android-v<version>-build<number>-playstore` (an `.aab` file inside a zip).
+
+**Note:** phones that have the earlier test APK installed must uninstall it once before installing a build signed with your key. Nothing is lost: sign in again and everything comes back from the server.
+
+### c. Create the app in Google Play Console
+
+1. Go to https://play.google.com/console and create a developer account if you don't have one (one-time fee, identity check by Google, which can take a few days).
+2. **Create app**. Name: SamalaCare. Default language: English (United Kingdom). App. Free. Tick the declarations, then **Create app**.
+3. **Testing**, then **Internal testing**, then **Create new release**.
+4. If asked about app signing, choose **Use Google-generated key** (Play App Signing). Your key from part a is then your "upload key".
+5. Upload the `-playstore.aab` file (unzip the download from GitHub first). Release name: the version, for example 0.6.0 (18). **Save**, then **Review release**, then **Start rollout to Internal testing**.
+6. **Testers** tab: create an email list with the pilot families' Gmail addresses. Copy the **join link** and send it to them.
+7. Google asks you to fill in **App content** (privacy policy, data safety, target audience, content rating). Use:
+   - Privacy policy URL: `https://care.revalerp.com/privacy`
+   - Data safety: collects name, phone number, email (optional), approximate and precise location (optional, only if a parent turns it on), photos and videos (only those the family adds), app activity (the family's own entries). Data is encrypted in transit. Users can ask for deletion (by email, the address shown in the app under More).
+   - Target audience: 18 and over (the app is used by parents and carers; the cared-for person's phone is set up by them).
+   - Ads: no ads.
+
+### Each new version
+
+When a new build is ready, open Internal testing, **Create new release**, upload the new `-playstore.aab`, and roll out. Families get the update automatically from Google Play.
