@@ -1,5 +1,14 @@
+import { readFileSync } from 'node:fs';
+
+// One version number for the whole app: the "version" in apps/mobile/app.json.
+const version = JSON.parse(readFileSync(new URL('../mobile/app.json', import.meta.url), 'utf8')).expo.version;
+const built = new Date().toISOString().slice(0, 10);
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  env: {
+    NEXT_PUBLIC_APP_VERSION: `${version} (browser, built ${built}${process.env.GITHUB_RUN_NUMBER ? `, build ${process.env.GITHUB_RUN_NUMBER}` : ''})`,
+  },
   // A static site: Caddy serves the files. No Node server is needed in production.
   output: 'export',
   images: { unoptimized: true },

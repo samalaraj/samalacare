@@ -5,7 +5,7 @@ import { Button, Card, Field, Gap, Notice, Screen, T } from '../ui/kit';
 import { colors } from '../theme';
 import { Api, ApiError, MePerson } from '../data/api';
 
-type Step = 'who' | 'welcome' | 'enter' | 'pin' | 'code' | 'setPin' | 'pair' | 'server';
+type Step = 'welcome' | 'enter' | 'pin' | 'code' | 'setPin' | 'pair' | 'server';
 type Kind = 'mobile' | 'email';
 type Purpose = 'login' | 'signup';
 
@@ -38,7 +38,7 @@ export function SignIn() {
     (async () => {
       const [who, lastRaw] = await Promise.all([services.storage.get(DEVICE_FOR_KEY), services.storage.get(LAST_LOGIN_KEY)]);
       if (lastRaw) { try { const l = JSON.parse(lastRaw); setLast(l); setKind(l.kind); setValue(l.value); } catch { /* ignore */ } }
-      setStep(who === 'cared' ? 'pair' : who === 'family' ? 'welcome' : 'who');
+      setStep(who === 'cared' ? 'pair' : 'welcome');
     })();
   }, [services]);
 
@@ -128,31 +128,17 @@ export function SignIn() {
       </View>
       <Gap h={8} />
 
-      {step === 'who' && (
-        <>
-          <Card>
-            <T large>Hi, I'm SamalaCare. I help families look after someone they love, one day at a time.</T>
-            <T>Who will use SamalaCare on this {services.platform === 'web' ? 'computer' : 'phone'}?</T>
-          </Card>
-          <Button testID="who-family" big icon="👪" label="I look after someone" onPress={() => chooseWho('family')} />
-          <T small mut center>A parent, family member or helper.</T>
-          <Gap h={4} />
-          <Button testID="who-cared" variant="secondary" icon="🌟" label="Someone my family looks after" onPress={() => chooseWho('cared')} />
-          <T small mut center>Your family will give you a 6-digit code from their app.</T>
-          {serverLink}
-        </>
-      )}
-
       {step === 'welcome' && (
         <>
           <Card>
-            <T large>{last ? 'Welcome back.' : 'Welcome.'}</T>
+            <T large>{last ? 'Welcome back.' : "Hi, I'm SamalaCare. I help families look after someone they love, one day at a time."}</T>
             <T mut>{last ? 'Log in to carry on where you left off.' : 'Log in if you have used SamalaCare before. If not, tap "I\'m new".'}</T>
           </Card>
           <Button testID="log-in" big icon="🔑" label="Log in" onPress={() => start('login')} />
           <Button testID="sign-up" variant="secondary" icon="✨" label="I'm new: sign up" onPress={() => start('signup')} />
-          <Gap />
-          <Button testID="switch-who" variant="ghost" label="This device is for someone my family looks after" onPress={() => chooseWho('cared')} />
+          <Gap h={16} />
+          <T small mut center>Setting up a phone for someone your family looks after?</T>
+          <Button testID="who-cared" variant="ghost" icon="🌟" label="Link this device with a code" onPress={() => chooseWho('cared')} />
           {serverLink}
         </>
       )}
@@ -231,7 +217,7 @@ export function SignIn() {
           {error ? <Notice tone="warn">{error}</Notice> : null}
           <Button testID="pair" label="Link this phone" busy={busy} disabled={code.length !== 6} onPress={pair} />
           <Gap />
-          <Button variant="ghost" label="I look after someone (log in or sign up)" onPress={() => chooseWho('family')} />
+          <Button testID="back-to-login" variant="ghost" label="I look after someone: log in or sign up" onPress={() => chooseWho('family')} />
           {serverLink}
         </>
       )}
@@ -244,11 +230,13 @@ export function SignIn() {
           {error ? <Notice tone="warn">{error}</Notice> : null}
           <Button label="Save" busy={busy} onPress={() => run(async () => {
             await setServerUrl(server);
-            setStep('who');
+            setStep('welcome');
           })} />
-          <Button variant="ghost" label="Back" onPress={() => setStep('who')} />
+          <Button variant="ghost" label="Back" onPress={() => setStep('welcome')} />
         </>
       )}
+      <Gap h={24} />
+      <T small mut center>Version {services.appVersion}</T>
     </Screen>
   );
 }

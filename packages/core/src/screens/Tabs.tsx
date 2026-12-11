@@ -88,7 +88,7 @@ export function Timeline() {
             <Row style={{ paddingVertical: 6, alignItems: 'flex-start' }}>
               <T mut style={{ width: 78 }}>{clock(e.at)}</T>
               <View style={{ flex: 1 }}>
-                <T style={e.kind === 'hard_moment' || e.kind === 'sos_open' ? { color: colors.sos } : undefined}>{describe(e)}</T>
+                <T style={e.kind === 'hard_moment' || e.kind === 'sos_open' ? { color: colors.sos } : e.kind === 'said' ? { fontStyle: 'italic', color: colors.mut } : undefined}>{describe(e)}</T>
                 <T small mut>{e.by_name ? `by ${e.by_name}` : ''}{pending.has(e.id) ? ' · waiting to send' : ''}</T>
               </View>
             </Row>
@@ -269,7 +269,7 @@ export function MoreTab() {
         <T small>For a copy of your data, or to delete it, email the SamalaCare support team.</T>
       </Card>
       <Button testID="sign-out" variant="secondary" label="Log out of this device" onPress={signOut} />
-      <T small mut center>SamalaCare · phase 1</T>
+      <T testID="app-version" small mut center>SamalaCare · version {services.appVersion}</T>
     </Screen>
   );
 }

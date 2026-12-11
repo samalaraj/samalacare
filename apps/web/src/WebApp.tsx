@@ -33,6 +33,7 @@ function makeServices(): PlatformServices {
     defaultServerUrl: process.env.NEXT_PUBLIC_SERVER_URL || window.location.origin,
     canChangeServer: false,
     deviceLabel: `Browser (${isMobile() ? 'phone' : 'computer'})`,
+    appVersion: process.env.NEXT_PUBLIC_APP_VERSION ?? 'dev',
     storage: {
       async get(k) { return window.localStorage.getItem(k); },
       async set(k, v) { window.localStorage.setItem(k, v); },

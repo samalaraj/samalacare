@@ -51,6 +51,8 @@ export interface PlatformServices {
 
   /** Device description for sign-in records, e.g. "Android phone". */
   deviceLabel: string;
+  /** Shown in the app so builds can be told apart, e.g. "0.2.0 (build 42)". */
+  appVersion: string;
 }
 
 export interface OnDeviceAi {

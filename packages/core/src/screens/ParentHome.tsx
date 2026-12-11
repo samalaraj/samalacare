@@ -34,6 +34,7 @@ export function describe(e: Ev) {
     case 'star': return `Star for ${e.text ?? 'a routine'}`;
     case 'ram_says': return `Ram says "${e.text ?? ''}"`;
     case 'sos_step': return e.text ?? 'SOS step';
+    case 'said': return `${e.by_name ?? 'Someone'} said: "${e.text ?? ''}"`;
     default: return e.text ?? 'Update';
   }
 }

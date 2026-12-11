@@ -98,6 +98,7 @@ function makeServices(): PlatformServices {
     platform: Platform.OS === 'ios' ? 'ios' : 'android',
     defaultServerUrl: SERVER_URL,
     canChangeServer: true,
+    appVersion: `${Constants.expoConfig?.version ?? '?'} (build ${process.env.EXPO_PUBLIC_BUILD_NUMBER ?? (Platform.OS === 'ios' ? Constants.expoConfig?.ios?.buildNumber : Constants.expoConfig?.android?.versionCode) ?? 'dev'})`,
     deviceLabel: `${Device.manufacturer ?? ''} ${Device.modelName ?? (Platform.OS === 'ios' ? 'iPhone' : 'Android phone')}`.trim(),
     storage: {
       // The sign-in is kept in the phone's secure store; simple settings in normal storage.
