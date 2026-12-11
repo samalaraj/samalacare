@@ -2,7 +2,13 @@
 
 Each Android build is named `SamalaCare-android-v<version>-build<number>.apk`. The version and
 build number are also shown in the app: at the bottom of the log-in screen, and under **More**.
-The browser version shows its version and build date in the same places.
+The browser version shows its version and the date and time it was built, in the same places.
+
+## 0.2.1 (11 December 2026)
+
+- The browser version now shows the date and time it was built (India time), for example
+  "Version 0.2.1 (browser, built 11 Dec 2026, 10:05)", so each server update can be told apart.
+  Phones show the build number, for example "Version 0.2.1 (build 14)".
 
 ## 0.2.0 (December 2026)
 

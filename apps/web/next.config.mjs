@@ -3,7 +3,8 @@ import { readFileSync } from 'node:fs';
 // One version number for the whole app: the "version" in apps/mobile/app.json.
 let version = 'dev';
 try { version = JSON.parse(readFileSync(new URL('../mobile/app.json', import.meta.url), 'utf8')).expo.version; } catch { /* not copied in */ }
-const built = new Date().toISOString().slice(0, 10);
+// Build time in India time, so each server update can be told apart, e.g. "11 Dec 2026, 09:58".
+const built = new Date().toLocaleString('en-GB', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false });
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
