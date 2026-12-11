@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Pressable, Switch, View } from 'react-native';
+import { Linking, Pressable, Switch, View } from 'react-native';
 import { useQuery, useStatus } from '@powersync/react';
 import { useApp, useCircle, usePending } from '../app/AppContext';
 import { Button, Card, Chip, Chips, Divider, Field, Gap, Label, Notice, Row, Screen, T } from '../ui/kit';
@@ -345,6 +345,8 @@ export function MoreTab() {
         <T small mut>Everything on this phone keeps working with no internet. Changes send by themselves later.</T>
       </Card>
 
+      <PrivacyCard serverUrl={serverUrl} />
+
       <Card>
         <Label>About</Label>
         <T small>SamalaCare holds your family's own know-how about {c.ramName}. It gives no medical advice and is not a medical service.</T>
@@ -499,6 +501,24 @@ function PhoneCheck() {
       <Row><T small style={{ flex: 1 }}>Help set the minimum phone: send this phone's model, memory and how long the small AI takes (nothing about Ram)</T>
         <Switch testID="phone-report" value={settings.shareDevice} onValueChange={(v) => { setSetting('shareDevice', v); if (v) report(); }} /></Row>
       {sent ? <T small mut>{sent}</T> : null}
+    </Card>
+  );
+}
+
+/** What SamalaCare keeps, and who to write to for a copy or to delete it. */
+function PrivacyCard({ serverUrl }: { serverUrl: string }) {
+  const [email, setEmail] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    fetch(`${serverUrl.replace(/\/+$/, '')}/api/info`).then((r) => r.json()).then((j: { contact_email?: string }) => { if (live) setEmail(j.contact_email || null); }).catch(() => undefined);
+    return () => { live = false; };
+  }, [serverUrl]);
+  return (
+    <Card testID="privacy">
+      <Label>Privacy and your data</Label>
+      <T small>Only your care circle sees your family's information, each person only their part. The small AI runs on this phone. Location history is deleted after 30 days.</T>
+      {email ? <T small>To get a copy of your family's information, or to have it deleted, write to <T small bold>{email}</T>.</T> : null}
+      <Button variant="secondary" label="Read the privacy page" onPress={() => Linking.openURL(`${serverUrl.replace(/\/+$/, '')}/privacy`)} />
     </Card>
   );
 }

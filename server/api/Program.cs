@@ -52,6 +52,10 @@ app.MapGet("/api/health", async (Db db) =>
     return Results.Ok(new { ok = true, time = DateTimeOffset.UtcNow });
 });
 
+// Public facts for the privacy page and the app's "Privacy and your data".
+app.MapGet("/api/info", (Microsoft.Extensions.Options.IOptions<AppOptions> o) =>
+    Results.Ok(new { product = o.Value.ProductName, @operator = o.Value.Operator, contact_email = o.Value.ContactEmail, location_days = 30 }));
+
 app.MapGet("/.well-known/jwks.json", (SigningKeys keys) => Results.Json(keys.Jwks()));
 
 AuthEndpoints.Map(app);

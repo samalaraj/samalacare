@@ -15,6 +15,10 @@ public class AppOptions
     /// </summary>
     public bool DemoCodes { get; set; }
     public string ProductName { get; set; } = "SamalaCare";
+    /// <summary>Who runs this server, shown on the privacy page.</summary>
+    public string Operator { get; set; } = "";
+    /// <summary>Where families write to get a copy of their data or have it deleted.</summary>
+    public string ContactEmail { get; set; } = "";
     public int OtpMinutes { get; set; } = 10;
 }
 

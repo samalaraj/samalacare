@@ -9,7 +9,8 @@ name: Android app
 #
 # Settings (repository Settings > Secrets and variables > Actions > Variables):
 #   SERVER_URL  the address of your SamalaCare server (default: the one in app.json)
-# Optional secrets to sign with your own key (needed later for the Play Store):
+# Optional secrets to sign with your own key. With them, each run also makes a Play Store file
+# (SamalaCare-android-v<version>-build<number>-playstore, an .aab) to upload in Play Console:
 #   ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD
 
 on:
@@ -87,6 +88,17 @@ jobs:
         with:
           name: ${{ steps.version.outputs.name }}
           path: dist/*.apk
+      - name: Build the Play Store file (only with your own signing key)
+        if: env.HAS_KEYSTORE == 'true'
+        working-directory: apps/mobile/android
+        run: |
+          ./gradlew bundleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a,armeabi-v7a,x86_64
+          cp app/build/outputs/bundle/release/app-release.aab "../../../dist/${{ steps.version.outputs.name }}-playstore.aab"
+      - uses: actions/upload-artifact@v4
+        if: env.HAS_KEYSTORE == 'true'
+        with:
+          name: ${{ steps.version.outputs.name }}-playstore
+          path: dist/*.aab
 
   launch-test:
     # Opens the app on an Android emulator and checks it stays open.

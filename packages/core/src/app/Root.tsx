@@ -13,7 +13,7 @@ import { Talk } from '../screens/Talk';
 import { Sos } from '../screens/Sos';
 import { RamApp } from '../screens/RamApp';
 import { AddFamily, ChangePin, CircleTab, MoreTab, RamConsent, RamPhone, RamTab, Timeline } from '../screens/Tabs';
-import { EditCalmPlan, EditProfile, EditReward, EditRoutine } from '../screens/Edit';
+import { EditCalmPlan, EditProfile, EditReward, EditRoutine, PlanConflict } from '../screens/Edit';
 import { EditHelpCard, ShowHelpCard } from '../screens/Help';
 import { ChangeMobile, EditMember } from '../screens/People';
 import { Background } from './Background';
@@ -69,6 +69,7 @@ function ParentShell() {
     case 'editProfile': return <Wrap><EditProfile /></Wrap>;
     case 'editRoutine': return <Wrap><EditRoutine /></Wrap>;
     case 'editCalmPlan': return <Wrap><EditCalmPlan /></Wrap>;
+    case 'planConflict': return <Wrap><PlanConflict /></Wrap>;
     case 'editReward': return <Wrap><EditReward /></Wrap>;
     case 'helpCard': return <Wrap><EditHelpCard /></Wrap>;
     case 'showHelp': return <Wrap><ShowHelpCard /></Wrap>;

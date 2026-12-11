@@ -45,6 +45,8 @@ export function describe(e: Ev) {
     case 'reward_given': return `${e.text ?? 'Reward'} given`;
     case 'reward_reached': return `Earned ${e.text ?? 'a reward'}`;
     case 'fence_exit': return e.text ?? 'Left a safe place';
+    case 'plan_conflict': return e.text ?? 'Calm plan changed on two phones';
+    case 'plan_conflict_done': return `${e.by_name ?? 'Someone'} picked the calm plan to keep`;
     default: return e.text ?? 'Update';
   }
 }
@@ -90,6 +92,7 @@ export function ParentHome() {
     else if (key === 'ram_consent') go('ramConsent');
     else if (key === 'help_card') go('helpCard');
     else if (key === 'fence') go('places');
+    else if (key === 'plan_conflict') go('planConflict');
     else go('timeline');
   };
 

@@ -127,6 +127,7 @@ export function EditHelpCard() {
     } finally { setBusy(false); }
   };
 
+  if (!loaded) return <Screen><Row><Button variant="ghost" label="‹ Back" onPress={back} /></Row><T mut>Loading…</T></Screen>;
   return (
     <Screen>
       <Row><Button variant="ghost" label="‹ Back" onPress={back} /></Row>

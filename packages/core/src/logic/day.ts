@@ -96,6 +96,9 @@ export function needsYou(input: {
   if (help) items.push({ key: 'help', title: 'Ram asked for help', detail: 'He pressed "I need help" on his phone.', action: 'See', priority: 1 });
   const left = input.events.find((e) => e.kind === 'fence_exit' && e.at && now.getTime() - new Date(e.at).getTime() < 2 * 3600000);
   if (left) items.push({ key: 'fence', title: left.text ?? "Ram's phone left a safe place", detail: `At ${clock(left.at)}. Tap to see where his phone is now.`, action: 'See', priority: 0.5 });
+  const doneConflicts = new Set(input.events.filter((e) => e.kind === 'plan_conflict_done').map((e) => e.ref_id));
+  const conflict = input.events.find((e) => e.kind === 'plan_conflict' && !doneConflicts.has(e.id));
+  if (conflict) items.push({ key: 'plan_conflict', title: 'Two versions of the calm plan', detail: `${conflict.by_name ?? 'Someone'} changed it with no internet while it was also changed on another phone. Pick the one to keep.`, action: 'Pick', priority: 0.8 });
   const weekAgo = now.getTime() - 7 * 86400000;
   if (!input.hasBackupEmail && input.backupSkippedAt && new Date(input.backupSkippedAt).getTime() < weekAgo)
     items.push({ key: 'backup', title: 'Add a backup email', detail: 'Keeps your account safe if you lose your phone.', action: 'Add', priority: 3 });

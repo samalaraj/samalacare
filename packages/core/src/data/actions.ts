@@ -133,8 +133,8 @@ export async function removeRoutineItem(db: AbstractPowerSyncDatabase, id: strin
   await db.execute('UPDATE routine_item SET active = 0 WHERE id = ?', [id]);
 }
 
-export async function saveCalmPlan(db: AbstractPowerSyncDatabase, circleId: string, plan: { steps: CalmStep[]; avoid?: string; early_signs?: string; call_after_min?: number }) {
-  const existing = await db.getOptional<{ id: string }>('SELECT id FROM calm_plan WHERE id = ?', [circleId]);
+export async function saveCalmPlan(db: AbstractPowerSyncDatabase, circleId: string, plan: { steps: CalmStep[]; avoid?: string; early_signs?: string; call_after_min?: number; baseVersion?: number | null }) {
+  const existing = await db.getOptional<{ id: string; version: number | null }>('SELECT id, version FROM calm_plan WHERE id = ?', [circleId]);
   const steps = JSON.stringify(plan.steps);
   if (!existing) {
     await db.execute(
@@ -142,8 +142,9 @@ export async function saveCalmPlan(db: AbstractPowerSyncDatabase, circleId: stri
       [circleId, circleId, plan.early_signs ?? '', steps, plan.avoid ?? '', plan.call_after_min ?? 20, nowIso()],
     );
   } else {
-    await db.execute('UPDATE calm_plan SET steps = ?, avoid = ?, early_signs = ?, call_after_min = ?, updated_at = ? WHERE id = ?',
-      [steps, plan.avoid ?? '', plan.early_signs ?? '', plan.call_after_min ?? 20, nowIso(), circleId]);
+    const base = plan.baseVersion ?? existing.version ?? 0;
+    await db.execute('UPDATE calm_plan SET steps = ?, avoid = ?, early_signs = ?, call_after_min = ?, updated_at = ?, edit_base = ? WHERE id = ?',
+      [steps, plan.avoid ?? '', plan.early_signs ?? '', plan.call_after_min ?? 20, nowIso(), `${base}|${uuid().slice(0, 8)}`, circleId]);
   }
 }
 

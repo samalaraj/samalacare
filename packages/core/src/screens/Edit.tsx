@@ -7,7 +7,7 @@ import { colors } from '../theme';
 import { parseJson } from '../logic/day';
 import { ACTIVITY_WORDS, iconFor, IconKey, ICONS } from '../logic/icons';
 import { CalmStep, findTime, hm, parseRoutine } from '../logic/parser';
-import { removeReward, removeRoutineItem, replaceRoutine, saveCalmPlan, saveRamProfile, saveReward, saveRoutineItem, setChimes } from '../data/actions';
+import { addEvent, removeReward, removeRoutineItem, replaceRoutine, saveCalmPlan, saveRamProfile, saveReward, saveRoutineItem, setChimes } from '../data/actions';
 import { useCircleData } from './ParentHome';
 
 function Top({ title }: { title: string }) {
@@ -26,8 +26,15 @@ export function EditProfile() {
   const q = useQuery<{ name: string; age: number | null; loves: string | null; about: string | null; hard: string | null; helps: string | null; chimes: number | null }>('SELECT * FROM ram_profile WHERE circle_id = ?', [c.circleId ?? '']);
   const p = q.data[0];
   const [f, setF] = useState({ name: '', age: '', loves: '', about: '', hard: '', helps: '' });
-  useEffect(() => { if (p) setF({ name: p.name ?? '', age: p.age ? String(p.age) : '', loves: p.loves ?? '', about: p.about ?? '', hard: p.hard ?? '', helps: p.helps ?? '' }); }, [p?.name, p?.age, p?.loves, p?.about, p?.hard, p?.helps]);
+  const [loaded, setLoaded] = useState(false);
+  // Fill the form once. Later changes from other phones don't replace what is being typed.
+  useEffect(() => {
+    if (loaded || q.isLoading) return;
+    if (p) setF({ name: p.name ?? '', age: p.age ? String(p.age) : '', loves: p.loves ?? '', about: p.about ?? '', hard: p.hard ?? '', helps: p.helps ?? '' });
+    setLoaded(true);
+  }, [q.isLoading, p, loaded]);
   const set = (k: keyof typeof f) => (v: string) => setF({ ...f, [k]: v });
+  if (!loaded) return <Screen><Top title={`About ${c.ramName}`} /><T mut>Loading…</T></Screen>;
   return (
     <Screen>
       <Top title={`About ${c.ramName}`} />
@@ -114,7 +121,8 @@ export function EditRoutine() {
 export function EditCalmPlan() {
   const { db, back } = useApp();
   const c = useCircle();
-  const q = useQuery<{ steps: string; avoid: string | null; early_signs: string | null; call_after_min: number | null }>('SELECT * FROM calm_plan WHERE circle_id = ?', [c.circleId ?? '']);
+  const q = useQuery<{ steps: string; avoid: string | null; early_signs: string | null; call_after_min: number | null; version: number | null }>('SELECT * FROM calm_plan WHERE circle_id = ?', [c.circleId ?? '']);
+  const [baseVersion, setBaseVersion] = useState<number | null>(null);
   const [steps, setSteps] = useState<CalmStep[]>([]);
   const [avoid, setAvoid] = useState('');
   const [early, setEarly] = useState('');
@@ -125,6 +133,7 @@ export function EditCalmPlan() {
     const p = q.data[0];
     setSteps(parseJson<CalmStep[]>(p?.steps, []));
     setAvoid(p?.avoid ?? ''); setEarly(p?.early_signs ?? ''); setCallAfter(String(p?.call_after_min ?? 20));
+    setBaseVersion(p?.version ?? null);
     setLoaded(true);
   }, [q.isLoading, q.data, loaded]);
 
@@ -137,11 +146,13 @@ export function EditCalmPlan() {
   };
   const setStep = (i: number, k: keyof CalmStep, v: string) => setSteps(steps.map((s, j) => (j === i ? { ...s, [k]: v } : s)));
 
+  // Show the form only once the saved plan is in it, so nothing typed is replaced by the load.
+  if (!loaded) return <Screen><Top title={`${c.ramName}'s calm plan`} /><T mut>Loading…</T></Screen>;
   return (
     <Screen>
       <Top title={`${c.ramName}'s calm plan`} />
       <T mut>Your family's own know-how, in your words. It opens exactly as you write it, on every phone, with no internet. It is not medical advice.</T>
-      <Field label="Early signs" value={early} onChangeText={setEarly} placeholder="Covers his ears, paces, repeats words" />
+      <Field testID="plan-early" label="Early signs" value={early} onChangeText={setEarly} placeholder="Covers his ears, paces, repeats words" />
       <Label>What helps, in order</Label>
       {steps.map((s, i) => (
         <Card key={i}>
@@ -155,11 +166,11 @@ export function EditCalmPlan() {
         </Card>
       ))}
       <Button variant="secondary" label="Add a step" onPress={() => setSteps([...steps, { title: '', detail: '' }])} />
-      <Field label="Please avoid" value={avoid} onChangeText={setAvoid} placeholder="Touching or holding him, many people around" />
+      <Field testID="plan-avoid" label="Please avoid" value={avoid} onChangeText={setAvoid} placeholder="Touching or holding him, many people around" />
       <Field label="Suggest calling for help after (minutes)" value={callAfter} onChangeText={setCallAfter} keyboardType="number-pad" />
       <Button testID="plan-save" label="Save for every phone" onPress={async () => {
         if (!db || !c.circleId) return;
-        await saveCalmPlan(db, c.circleId, { steps: steps.filter((s) => s.title.trim()), avoid, early_signs: early, call_after_min: Number(callAfter) || 20 });
+        await saveCalmPlan(db, c.circleId, { steps: steps.filter((s) => s.title.trim()), avoid, early_signs: early, call_after_min: Number(callAfter) || 20, baseVersion });
         back();
       }} />
     </Screen>
@@ -202,6 +213,65 @@ export function EditReward() {
       ))}
       <Button testID="reward-add" variant="secondary" label="Add a reward" icon="➕" onPress={() => setEditing({ name: '', stars: d.rewards.length ? '30' : '10', daily: d.rewards.length ? 0 : 1 })} />
       <Button label="Done" onPress={back} />
+    </Screen>
+  );
+}
+
+interface PlanVersion { early_signs: string | null; steps: string | null; avoid: string | null; call_after_min: number | null }
+
+function PlanSummary({ p }: { p: PlanVersion }) {
+  const steps = parseJson<CalmStep[]>(p.steps, []).filter((s) => s.title);
+  return (
+    <View style={{ gap: 4 }}>
+      {p.early_signs ? <T small><T small bold>Early signs: </T>{p.early_signs}</T> : null}
+      {steps.map((s, i) => <T key={i} small>{i + 1}. <T small bold>{s.title}</T>{s.detail ? ` (${s.detail})` : ''}</T>)}
+      {p.avoid ? <T small><T small bold>Avoid: </T>{p.avoid}</T> : null}
+      <T small mut>Suggest calling for help after {p.call_after_min ?? 20} minutes</T>
+    </View>
+  );
+}
+
+/** The calm plan was changed on two phones with no internet. Show both; a parent keeps one. */
+export function PlanConflict() {
+  const { db, back } = useApp();
+  const c = useCircle();
+  const plan = useQuery<PlanVersion & { updated_by: string | null; updated_at: string | null }>('SELECT * FROM calm_plan WHERE circle_id = ?', [c.circleId ?? '']);
+  const conflicts = useQuery<{ id: string; by_name: string | null; at: string; data: string }>(
+    "SELECT id, by_name, at, data FROM event WHERE circle_id = ? AND kind = 'plan_conflict' AND id NOT IN (SELECT ref_id FROM event WHERE kind = 'plan_conflict_done' AND ref_id IS NOT NULL) ORDER BY at DESC LIMIT 1",
+    [c.circleId ?? '']);
+  const members = useQuery<{ person_id: string; display_name: string | null }>('SELECT person_id, display_name FROM membership WHERE circle_id = ?', [c.circleId ?? '']);
+  const conflict = conflicts.data[0];
+  const current = plan.data[0];
+  if (!conflict || !current)
+    return (
+      <Screen>
+        <Top title="Calm plan" />
+        <Notice>{conflicts.isLoading ? 'Loading…' : 'Nothing to pick. The calm plan is the same on every phone.'}</Notice>
+        <Button variant="secondary" label="Back" onPress={back} />
+      </Screen>
+    );
+  const other = parseJson<PlanVersion>(conflict.data, { early_signs: null, steps: null, avoid: null, call_after_min: null });
+  const savedBy = members.data.find((m) => m.person_id === current.updated_by)?.display_name ?? 'Another phone';
+  const done = async (keepOther: boolean) => {
+    if (!db || !c.circleId || !c.actor) return;
+    if (keepOther) await saveCalmPlan(db, c.circleId, { steps: parseJson<CalmStep[]>(other.steps, []), avoid: other.avoid ?? '', early_signs: other.early_signs ?? '', call_after_min: other.call_after_min ?? 20 });
+    await addEvent(db, c.actor, { kind: 'plan_conflict_done', refId: conflict.id, text: keepOther ? `Kept ${conflict.by_name ?? 'the other'}'s calm plan` : `Kept ${savedBy}'s calm plan`, ramVisible: false });
+    back();
+  };
+  return (
+    <Screen>
+      <Top title="Two versions of the calm plan" />
+      <T mut>The calm plan was changed on two phones while one had no internet. Every phone is using the first one below. Pick the one to keep. You can change it again after.</T>
+      <Card testID="plan-current">
+        <Label>In use now · saved by {savedBy}</Label>
+        <PlanSummary p={current} />
+        <Button testID="keep-current" label="Keep this one" onPress={() => done(false)} />
+      </Card>
+      <Card testID="plan-other">
+        <Label>Changed offline by {conflict.by_name ?? 'someone'}</Label>
+        <PlanSummary p={other} />
+        <Button testID="keep-other" variant="secondary" label="Keep this one instead" onPress={() => done(true)} />
+      </Card>
     </Screen>
   );
 }

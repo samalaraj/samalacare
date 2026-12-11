@@ -4,6 +4,23 @@ Each Android build is named `SamalaCare-android-v<version>-build<number>.apk`. T
 build number are also shown in the app: at the bottom of the log-in screen, and under **More**.
 The browser version shows its version and the date and time it was built, in the same places.
 
+## 0.6.0 (11 December 2026): phase 4, ready for the pilot
+
+- **Calm plan changed on two phones with no internet.** Before, the last phone to reconnect quietly
+  won. Now the first change stays in use, and a parent sees "Two versions of the calm plan" under
+  Needs you, with both side by side, and taps "Keep this one".
+- **Typing is never wiped.** The calm plan, "About Ram" and help card screens now open only once the
+  saved text is in them, so a slow phone can't replace what you have started typing. Changes synced
+  from another phone no longer clear "About Ram" while you are editing it.
+- **Privacy and your data.** A plain-language privacy page at /privacy (needed for the Play Store),
+  and a card under More saying who to write to for a copy of your data or to have it deleted. Set
+  OPERATOR_NAME and CONTACT_EMAIL on the server.
+- **Play Store file.** Once your own signing key is added to GitHub, each build also makes a
+  `-playstore.aab` file to upload to Google Play internal testing.
+- Tested: two phones editing offline; closing the app straight after a change with no internet (the
+  change was kept and sent later); SOS opened with no internet (55 ms); signing in and syncing at
+  2G speed (35 seconds for the first sync, about 1 second for each change after that).
+
 ## 0.5.0 (11 December 2026): phase 3, safe places and the passport
 
 - **Safe places and leaving alerts.** Ram tab → Safe places. Turn on "Location from Ram's phone"

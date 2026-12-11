@@ -158,6 +158,8 @@ const calm_plan = new Table({
   version: column.integer,
   updated_by: column.text,
   updated_at: column.text,
+  // Phone only: the version an edit started from, so the server can spot two offline edits.
+  edit_base: column.text,
 });
 
 const reward = new Table({

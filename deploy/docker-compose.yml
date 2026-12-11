@@ -44,6 +44,8 @@ services:
       App__DemoCodes: ${DEMO_CODES:-false}
       # Support desk: mobile numbers or emails (comma separated) that may open /desk
       App__DeskUsers: ${DESK_USERS:-}
+      App__Operator: ${OPERATOR_NAME:-}
+      App__ContactEmail: ${CONTACT_EMAIL:-}
       App__AllowedOrigins: "*"
       Sms__Mode: ${SMS_MODE:-demo}
       Sms__Providers__0__Name: ${SMS1_NAME:-}

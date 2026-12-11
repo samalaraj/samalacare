@@ -258,6 +258,39 @@ public class UploadHandler(Db db, AlertService alerts, SmsSender sms, IOptions<S
         }
 
         var cols = Writable[table].Where(k => d.ContainsKey(k) && k != "circle_id").ToList();
+
+        // Calm plan edited on two phones while offline: keep the one already saved, and put the
+        // other beside it so a parent can see both and pick one. The phone sends the version it
+        // started from as edit_base ("<version>|<random>").
+        if (table == "calm_plan" && existingCircle is not null && op.Op == "PATCH" && cols.Count > 0
+            && d.TryGetValue("edit_base", out var eb) && eb.ValueKind == JsonValueKind.String
+            && int.TryParse((eb.GetString() ?? "").Split('|')[0], out var baseVersion))
+        {
+            var cur = await c.QueryFirstAsync<(int Version, string? UpdatedBy, string? EarlySigns, string? Steps, string? Avoid, int? CallAfterMin)>(
+                "SELECT version, updated_by, early_signs, steps, avoid, call_after_min FROM calm_plan WHERE id=@Id", new { op.Id });
+            if (baseVersion < cur.Version && cur.UpdatedBy != me)
+            {
+                string? S(string k, string? fallback) => d.TryGetValue(k, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : fallback;
+                int? I(string k, int? fallback) => d.TryGetValue(k, out var v) && v.ValueKind == JsonValueKind.Number ? v.GetInt32() : fallback;
+                var proposed = new
+                {
+                    early_signs = S("early_signs", cur.EarlySigns),
+                    steps = S("steps", cur.Steps),
+                    avoid = S("avoid", cur.Avoid),
+                    call_after_min = I("call_after_min", cur.CallAfterMin),
+                    base_version = baseVersion,
+                    saved_version = cur.Version,
+                };
+                var name = await c.ExecuteScalarAsync<string?>(
+                    "SELECT COALESCE(m.display_name, p.display_name) FROM person p LEFT JOIN membership m ON m.person_id=p.id AND m.circle_id=@circleId WHERE p.id=@me", new { me, circleId });
+                var role = await RoleAsync(c, me, circleId);
+                await c.ExecuteAsync(@"INSERT INTO event(id, circle_id, kind, at, by_person_id, by_name, by_role, text, data, ram_visible, ref_id)
+                    VALUES (@id, @circleId, 'plan_conflict', now(), @me, @name, @role, @text, @data, 0, @planId)",
+                    new { id = Ids.New(), circleId, me, name, role, text = $"{name ?? "Someone"} changed the calm plan offline", data = System.Text.Json.JsonSerializer.Serialize(proposed), planId = op.Id });
+                return true;
+            }
+        }
+
         var p = new DynamicParameters();
         p.Add("id", op.Id);
         p.Add("circle_id", circleId);
