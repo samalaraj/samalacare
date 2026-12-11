@@ -1,8 +1,16 @@
 package com.samalacare.ai
 
+import android.app.Activity
 import android.app.ActivityManager
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.os.Build
+import androidx.core.content.ContextCompat
+import com.google.android.gms.auth.api.phone.SmsRetriever
+import com.google.android.gms.common.api.CommonStatusCodes
+import com.google.android.gms.common.api.Status
 import com.google.ai.edge.litertlm.Backend
 import com.google.ai.edge.litertlm.Engine
 import com.google.ai.edge.litertlm.EngineConfig
@@ -22,6 +30,39 @@ class SamalaAiModule : Module() {
 
   private val context: Context
     get() = appContext.reactContext ?: throw IllegalStateException("No context")
+
+  // ---- SMS User Consent (sign-in code) ----
+  private val smsRequest = 4711
+  private var smsReceiver: BroadcastReceiver? = null
+
+  private fun stopSms() {
+    smsReceiver?.let { r -> try { context.unregisterReceiver(r) } catch (_: Throwable) {} }
+    smsReceiver = null
+  }
+
+  private fun startSms() {
+    stopSms()
+    val receiver = object : BroadcastReceiver() {
+      override fun onReceive(ctx: Context?, intent: Intent?) {
+        if (intent?.action != SmsRetriever.SMS_RETRIEVED_ACTION) return
+        val extras = intent.extras ?: return
+        @Suppress("DEPRECATION")
+        val status = extras.get(SmsRetriever.EXTRA_STATUS) as? Status ?: return
+        if (status.statusCode != CommonStatusCodes.SUCCESS) return
+        @Suppress("DEPRECATION")
+        val consent = extras.getParcelable<Intent>(SmsRetriever.EXTRA_CONSENT_INTENT) ?: return
+        val activity = appContext.currentActivity ?: return
+        try { activity.startActivityForResult(consent, smsRequest) } catch (_: Throwable) {}
+      }
+    }
+    ContextCompat.registerReceiver(
+      context, receiver, IntentFilter(SmsRetriever.SMS_RETRIEVED_ACTION),
+      SmsRetriever.SEND_PERMISSION, null, ContextCompat.RECEIVER_EXPORTED
+    )
+    smsReceiver = receiver
+    // Listens for one SMS in the next 5 minutes, from any sender.
+    SmsRetriever.getClient(context).startSmsUserConsent(null)
+  }
 
   private fun ramGb(): Double {
     val am = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
@@ -43,6 +84,22 @@ class SamalaAiModule : Module() {
 
   override fun definition() = ModuleDefinition {
     Name("SamalaAi")
+
+    Events("onSms")
+
+    Function("startSmsConsent") {
+      try { startSms(); true } catch (_: Throwable) { false }
+    }
+
+    Function("stopSmsConsent") { stopSms() }
+
+    OnActivityResult { _: Activity, payload ->
+      if (payload.requestCode == smsRequest) {
+        val message = if (payload.resultCode == Activity.RESULT_OK) payload.data?.getStringExtra(SmsRetriever.EXTRA_SMS_MESSAGE) else null
+        if (message != null) sendEvent("onSms", mapOf("message" to message))
+        stopSms()
+      }
+    }
 
     Function("deviceInfo") {
       val ram = ramGb()
@@ -80,6 +137,7 @@ class SamalaAiModule : Module() {
     }
 
     OnDestroy {
+      stopSms()
       worker.execute { engine?.close(); engine = null }
     }
   }

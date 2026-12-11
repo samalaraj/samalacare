@@ -13,6 +13,16 @@ export interface MePerson {
   has_pin?: boolean;
 }
 
+/** What a stranger sees on the QR help page. */
+export interface HelpPage {
+  name: string;
+  know: string | null;
+  helps: string | null;
+  avoid: string | null;
+  contacts: Array<{ name: string; relation: string | null; phone: string }>;
+  updated_at: string;
+}
+
 export class ApiError extends Error {
   constructor(message: string, public status: number) { super(message); }
 }
@@ -65,6 +75,10 @@ export class Api {
   startBackupEmail(email: string) { return this.call<{ sent_to: string; demo_code?: string | null }>('/api/me/backup-email/start', { email }); }
   verifyBackupEmail(email: string, code: string) { return this.call<MePerson>('/api/me/backup-email/verify', { email, code }); }
   ramPairing(circleId: string) { return this.call<{ code: string; expires_in_minutes: number }>(`/api/circles/${circleId}/ram-pairing`, {}); }
+  helpLink(circleId: string, action: 'make' | 'stop') { return this.call<{ token: string | null }>(`/api/circles/${circleId}/help-link`, { action }); }
+  help(token: string) { return this.call<HelpPage>(`/api/help/${encodeURIComponent(token)}`); }
+  startMobileChange(mobile: string) { return this.call<{ sent_to: string; demo_code?: string | null }>('/api/me/mobile/start', { mobile }); }
+  verifyMobileChange(mobile: string, code: string) { return this.call<MePerson>('/api/me/mobile/verify', { mobile, code }); }
   upload(batch: unknown[]) { return this.call<{ ok: boolean; skipped: number }>('/api/sync/upload', { batch }); }
   health() { return this.call<{ ok: boolean }>('/api/health'); }
 }

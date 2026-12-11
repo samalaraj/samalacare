@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { View } from 'react-native';
+import { Platform, View } from 'react-native';
 import { useApp } from '../app/AppContext';
 import { Button, Card, Field, Gap, Notice, Screen, T } from '../ui/kit';
 import { colors } from '../theme';
@@ -41,6 +41,12 @@ export function SignIn() {
       setStep(who === 'cared' ? 'pair' : 'welcome');
     })();
   }, [services]);
+
+  // Android: fill the code from the SMS by itself, once the person taps Allow.
+  useEffect(() => {
+    if (step !== 'code' || kind !== 'mobile' || !services.smsCode) return;
+    return services.smsCode((c) => setCode(c));
+  }, [step, kind, services]);
 
   const run = async (fn: () => Promise<void>) => {
     setBusy(true); setError(null);
@@ -185,7 +191,7 @@ export function SignIn() {
           <T mut>Sent to {sentTo}</T>
           {demoCode ? <Notice tone="warn">{`Demo mode: your code is ${demoCode}. (Real families get it by ${kind === 'mobile' ? 'SMS' : 'email'}.)`}</Notice> : null}
           <Field testID="code" label="6-digit code" value={code} onChangeText={(t) => setCode(digits(t))}
-            keyboardType="number-pad" autoComplete="one-time-code" textContentType="oneTimeCode" maxLength={6}
+            keyboardType="number-pad" autoComplete={Platform.OS === 'android' ? 'sms-otp' : 'one-time-code'} textContentType="oneTimeCode" maxLength={6}
             style={{ fontSize: 28, letterSpacing: 8, textAlign: 'center' }} onSubmitEditing={verify} />
           {error ? <Notice tone="warn">{error}</Notice> : null}
           <Button testID="verify" label="Continue" busy={busy} disabled={code.length !== 6} onPress={verify} />

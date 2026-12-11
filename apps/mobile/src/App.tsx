@@ -12,8 +12,10 @@ import * as Network from 'expo-network';
 import * as FileSystem from 'expo-file-system/legacy';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { ExpoSpeechRecognitionModule } from 'expo-speech-recognition';
+import * as Notifications from 'expo-notifications';
+import { createAudioPlayer } from 'expo-audio';
 import { PowerSyncDatabase } from '@powersync/react-native';
-import { AppSchema, colors, OnDeviceAi, PlatformServices, SamalaApp, SpeechHandlers } from '@samalacare/core';
+import { AppSchema, colors, Chimes, LockScreen, OnDeviceAi, PlatformServices, SamalaApp, SpeechHandlers } from '@samalacare/core';
 import SamalaAi from 'samala-ai';
 
 // Phone versions of the few platform pieces. Every screen is shared with the browser app.
@@ -90,6 +92,115 @@ function makeAi(): OnDeviceAi | undefined {
       return ai.generate(MODEL_FILE.replace('file://', ''), prompt);
     },
   };
+}
+
+// ---------- Notifications: lock-screen card, SOS shortcut and gentle chimes ----------
+
+Notifications.setNotificationHandler({
+  handleNotification: async () => ({ shouldShowBanner: true, shouldShowList: true, shouldPlaySound: true, shouldSetBadge: false }),
+});
+
+let channelsReady: Promise<void> | null = null;
+function channels() {
+  if (Platform.OS !== 'android') return Promise.resolve();
+  channelsReady ??= (async () => {
+    // Quiet card that stays on the lock screen (no sound, no buzz).
+    await Notifications.setNotificationChannelAsync('lock', {
+      name: 'Lock-screen card', importance: Notifications.AndroidImportance.LOW,
+      lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC, sound: null, vibrationPattern: null, enableVibrate: false,
+    });
+    // Gentle chime when it is time for the next thing in the day.
+    await Notifications.setNotificationChannelAsync('chimes', {
+      name: 'Gentle chimes', importance: Notifications.AndroidImportance.DEFAULT, sound: 'chime.wav',
+      lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC, vibrationPattern: [0, 120], enableVibrate: true,
+    });
+  })().catch(() => undefined);
+  return channelsReady;
+}
+
+async function allowNotifications() {
+  const cur = await Notifications.getPermissionsAsync();
+  if (cur.granted) return true;
+  const req = await Notifications.requestPermissionsAsync();
+  return req.granted;
+}
+
+const LOCK_ID = { help: 'samalacare-help-card', sos: 'samalacare-sos' } as const;
+
+const lockScreen: LockScreen = {
+  async show(kind, title, body) {
+    try {
+      await channels();
+      if (!(await allowNotifications())) return false;
+      await Notifications.scheduleNotificationAsync({
+        identifier: LOCK_ID[kind],
+        content: { title, body, sticky: true, autoDismiss: false, data: { action: kind }, priority: 'low' },
+        trigger: Platform.OS === 'android' ? { channelId: 'lock' } : null,
+      });
+      return true;
+    } catch { return false; }
+  },
+  async hide(kind) {
+    try { await Notifications.dismissNotificationAsync(LOCK_ID[kind]); } catch { /* not shown */ }
+  },
+};
+
+let chimePlayer: ReturnType<typeof createAudioPlayer> | null = null;
+const chimes: Chimes = {
+  play() {
+    try {
+      chimePlayer ??= createAudioPlayer(require('../assets/chime.wav'));
+      chimePlayer.seekTo(0);
+      chimePlayer.play();
+    } catch { /* sound is a nice-to-have */ }
+  },
+  async schedule(items) {
+    try {
+      await channels();
+      await chimes.cancelAll();
+      if (!items.length || !(await allowNotifications())) return;
+      for (const [i, it] of items.entries()) {
+        if (it.at.getTime() <= Date.now() + 5000) continue;
+        await Notifications.scheduleNotificationAsync({
+          identifier: `samalacare-chime-${i}`,
+          content: { title: it.title, body: it.body, sound: 'chime.wav', data: { action: 'chime' } },
+          trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: it.at, channelId: 'chimes' },
+        });
+      }
+    } catch { /* reminders are a nice-to-have */ }
+  },
+  async cancelAll() {
+    try {
+      const all = await Notifications.getAllScheduledNotificationsAsync();
+      await Promise.all(all.filter((n) => n.identifier.startsWith('samalacare-chime-')).map((n) => Notifications.cancelScheduledNotificationAsync(n.identifier)));
+    } catch { /* ignore */ }
+  },
+};
+
+function onAction(handler: (action: 'sos' | 'help') => void) {
+  const handle = (r: Notifications.NotificationResponse | null) => {
+    const a = r?.notification.request.content.data?.action;
+    if (a === 'sos' || a === 'help') handler(a);
+  };
+  // Opened the app by tapping the card while it was closed.
+  Notifications.getLastNotificationResponseAsync().then((r) => { handle(r); Notifications.clearLastNotificationResponseAsync?.().catch(() => undefined); }).catch(() => undefined);
+  const sub = Notifications.addNotificationResponseReceivedListener(handle);
+  return () => sub.remove();
+}
+
+/** Android: reads the sign-in code from the SMS, after the person taps Allow. */
+function smsCode(onCode: (code: string) => void) {
+  const ai = SamalaAi;
+  if (Platform.OS !== 'android' || !ai?.startSmsConsent || !ai.addListener) return () => undefined;
+  let sub: { remove(): void } | null = null;
+  try {
+    sub = ai.addListener('onSms', (e) => {
+      const m = /\b(\d{6})\b/.exec(e.message ?? '');
+      if (m) onCode(m[1]);
+    });
+    ai.startSmsConsent();
+  } catch { /* not available on this phone */ }
+  return () => { sub?.remove(); try { ai.stopSmsConsent?.(); } catch { /* ignore */ } };
 }
 
 function makeServices(): PlatformServices {
@@ -217,6 +328,10 @@ function makeServices(): PlatformServices {
       },
     },
     ai: makeAi(),
+    lockScreen: Platform.OS === 'android' ? lockScreen : undefined,
+    chime: chimes,
+    smsCode,
+    onAction,
     onBack(handler) {
       const sub = BackHandler.addEventListener('hardwareBackPress', handler);
       return () => sub.remove();

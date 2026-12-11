@@ -57,6 +57,10 @@ export function RamTab() {
         <Button variant="ghost" label="Change the calm plan" onPress={() => go('editCalmPlan')} testID="edit-plan" />
       </Card>
 
+      <Card onPress={() => go('helpCard')} testID="open-help-card">
+        <Row><View style={{ flex: 1 }}><T bold>Help card for strangers</T><T small mut>Lock screen of {c.ramName}'s phone, and a QR code for his bag</T></View><T bold style={{ color: colors.pri }}>Open</T></Row>
+      </Card>
+
       <Card>
         <Label>Stars and reward</Label>
         <T>{d.reward ? `${d.reward.stars} stars in a day = ${d.reward.name}` : 'No reward yet'}</T>
@@ -117,6 +121,11 @@ export function CircleTab() {
               <T bold>{m.display_name}{m.person_id === c.actor?.personId ? ' (you)' : ''}</T>
               <T small mut>{m.role === 'ram' ? `${c.ramName} himself` : m.role === 'owner' ? 'Parent · set up the circle' : m.relation ?? m.role}{m.status === 'invited' ? ' · invited, not signed in yet' : ''}</T>
               {m.phone ? <T small mut>{m.phone}</T> : null}
+              {m.role !== 'ram' && (isOwner || m.person_id === c.actor?.personId) ? (
+                <Pressable accessibilityRole="button" onPress={() => go('editMember', { id: m.id })} testID={`edit-member-${m.display_name}`} style={{ paddingVertical: 6 }}>
+                  <T bold style={{ color: colors.pri }}>Change name or number</T>
+                </Pressable>
+              ) : null}
             </View>
             {m.role !== 'ram' && (isOwner || m.person_id === c.actor?.personId) ? (
               <View style={{ alignItems: 'center' }}>
@@ -185,12 +194,12 @@ export function RamPhone() {
       <Row><Button variant="ghost" label="‹ Back" onPress={back} /></Row>
       <T title>Set up {c.ramName}'s phone</T>
       <T>1. Install SamalaCare on {c.ramName}'s phone.</T>
-      <T>2. Open it and tap "Someone my family looks after".</T>
+      <T>2. Open it and tap "Link this device with a code".</T>
       <T>3. Type the code below. It works for 15 minutes.</T>
       {code ? (
         <Card style={{ alignItems: 'center' }} testID="pair-code-card"><T style={{ fontSize: 40, letterSpacing: 10 }} bold>{code}</T></Card>
       ) : (
-        <Button testID="make-pair-code" label="Show a code" busy={busy} onPress={make} />
+        <Button testID="make-pair-code" label="Show a code" busy={busy || !c.circleId} onPress={make} />
       )}
       {error ? <Notice tone="warn">{error}</Notice> : null}
       <T small mut>This needs internet once. After that, {c.ramName}'s phone works offline. It shows only his own screen: now and next, his stars and his calm corner.</T>
@@ -245,6 +254,7 @@ export function MoreTab() {
         <T small mut>Person ID {c.me?.person_code ?? session?.person.person_code} · never changes</T>
         <T small mut>{c.ramName}'s record belongs to this ID, not to a phone number.</T>
         {!(c.me?.backup_email ?? session?.person.backup_email) ? <Button variant="ghost" label="Add a backup email" onPress={() => go('backup')} /> : null}
+        <Button testID="change-mobile" variant="ghost" label="Change my mobile number" onPress={() => go('changeMobile')} />
         <Button testID="change-pin" variant="ghost" label={session?.person.has_pin ? 'Change my PIN' : 'Make a PIN for quick log-in'} onPress={() => go('pin')} />
         <Button testID="sign-out-top" variant="secondary" icon="🚪" label="Log out of this device" onPress={signOut} />
       </Card>
@@ -253,6 +263,14 @@ export function MoreTab() {
         <Label>Voice</Label>
         <Row><T style={{ flex: 1 }}>Read questions aloud</T><Switch value={settings.readAloud} onValueChange={(v) => setSetting('readAloud', v)} /></Row>
       </Card>
+
+      {services.lockScreen ? (
+        <Card>
+          <Label>Lock screen</Label>
+          <Row><T style={{ flex: 1 }}>SOS card on my lock screen</T><Switch testID="sos-on-lock" value={settings.sosOnLock} onValueChange={(v) => setSetting('sosOnLock', v)} /></Row>
+          <T small mut>A quiet card stays on your lock screen. Tap it to open {c.ramName}'s calm plan straight away, even with no internet.</T>
+        </Card>
+      ) : null}
 
       {services.ai ? <AiCard /> : null}
 

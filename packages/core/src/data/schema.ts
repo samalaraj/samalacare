@@ -52,6 +52,21 @@ const ram_profile = new Table({
   loves: column.text,
   hard: column.text,
   helps: column.text,
+  chimes: column.integer,
+  version: column.integer,
+  updated_by: column.text,
+  updated_at: column.text,
+});
+
+/** Ram's help card: the only part a stranger may see (lock screen, QR page). */
+const help_card = new Table({
+  circle_id: column.text,
+  know: column.text,
+  helps: column.text,
+  avoid: column.text,
+  contacts: column.text,
+  on_lock: column.integer,
+  link_token: column.text,
   version: column.integer,
   updated_by: column.text,
   updated_at: column.text,
@@ -119,6 +134,7 @@ export const AppSchema = new Schema({
   routine_item,
   calm_plan,
   reward,
+  help_card,
   event,
 });
 
@@ -130,4 +146,5 @@ export type RamProfileRow = Database['ram_profile'];
 export type RoutineItemRow = Database['routine_item'];
 export type CalmPlanRow = Database['calm_plan'];
 export type RewardRow = Database['reward'];
+export type HelpCardRow = Database['help_card'];
 export type EventRow = Database['event'];

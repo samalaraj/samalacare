@@ -7,7 +7,7 @@ import { colors } from '../theme';
 import { parseJson } from '../logic/day';
 import { ACTIVITY_WORDS, iconFor, IconKey, ICONS } from '../logic/icons';
 import { CalmStep, findTime, hm, parseRoutine } from '../logic/parser';
-import { removeRoutineItem, replaceRoutine, saveCalmPlan, saveRamProfile, saveReward, saveRoutineItem } from '../data/actions';
+import { removeRoutineItem, replaceRoutine, saveCalmPlan, saveRamProfile, saveReward, saveRoutineItem, setChimes } from '../data/actions';
 import { useCircleData } from './ParentHome';
 
 function Top({ title }: { title: string }) {
@@ -23,7 +23,7 @@ function Top({ title }: { title: string }) {
 export function EditProfile() {
   const { db, back } = useApp();
   const c = useCircle();
-  const q = useQuery<{ name: string; age: number | null; loves: string | null; about: string | null; hard: string | null; helps: string | null }>('SELECT * FROM ram_profile WHERE circle_id = ?', [c.circleId ?? '']);
+  const q = useQuery<{ name: string; age: number | null; loves: string | null; about: string | null; hard: string | null; helps: string | null; chimes: number | null }>('SELECT * FROM ram_profile WHERE circle_id = ?', [c.circleId ?? '']);
   const p = q.data[0];
   const [f, setF] = useState({ name: '', age: '', loves: '', about: '', hard: '', helps: '' });
   useEffect(() => { if (p) setF({ name: p.name ?? '', age: p.age ? String(p.age) : '', loves: p.loves ?? '', about: p.about ?? '', hard: p.hard ?? '', helps: p.helps ?? '' }); }, [p?.name, p?.age, p?.loves, p?.about, p?.hard, p?.helps]);
@@ -37,6 +37,8 @@ export function EditProfile() {
       <Field label="About" value={f.about} onChangeText={set('about')} multiline />
       <Field label="What's hard" value={f.hard} onChangeText={set('hard')} multiline />
       <Field label="What helps" value={f.helps} onChangeText={set('helps')} multiline />
+      <Row><View style={{ flex: 1 }}><T>Gentle chimes on {f.name || c.ramName}'s phone</T><T small mut>A soft sound at each time in his usual day.</T></View>
+        <Switch testID="chimes" value={(p?.chimes ?? 1) === 1} onValueChange={(v) => { if (db && c.circleId) setChimes(db, c.circleId, v); }} /></Row>
       <Button label="Save" onPress={async () => {
         if (!db || !c.circleId) return;
         await saveRamProfile(db, c.circleId, { name: f.name.trim() || 'Ram', age: f.age ? Number(f.age) : null, loves: f.loves, about: f.about, hard: f.hard, helps: f.helps });

@@ -1,0 +1,73 @@
+import { useEffect, useRef } from 'react';
+import { useQuery } from '@powersync/react';
+import { useApp, useCircle } from './AppContext';
+import { useCircleData } from '../screens/ParentHome';
+import { lockText, useHelpCard } from '../screens/Help';
+import { doneToday, todaysRoutine } from '../logic/day';
+import { minutesOf } from '../logic/parser';
+
+/**
+ * Keeps the phone's lock-screen card and gentle chimes in step with the family's data.
+ * Renders nothing. Works offline: everything comes from the local database.
+ */
+export function Background() {
+  const { services, session, settings } = useApp();
+  const c = useCircle();
+  const isRam = session?.mode === 'ram';
+  const h = useHelpCard(c.circleId, c.ramName);
+  const d = useCircleData(c.circleId);
+  const prof = useQuery<{ chimes: number | null }>('SELECT chimes FROM ram_profile WHERE circle_id = ?', [c.circleId ?? '']);
+  const lock = services.lockScreen;
+
+  // Ram's phone: his help card on the lock screen.
+  const help = lockText(c.ramName, h);
+  const helpKey = `${isRam}|${h.draft.on_lock}|${help.title}|${help.body}`;
+  const lastHelp = useRef('');
+  useEffect(() => {
+    if (!lock || !c.circleId || !d.loaded || lastHelp.current === helpKey) return;
+    lastHelp.current = helpKey;
+    if (isRam && h.draft.on_lock === 1) lock.show('help', help.title, help.body);
+    else lock.hide('help');
+  }, [lock, c.circleId, d.loaded, helpKey]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // A parent's phone: an SOS shortcut on the lock screen, if they turned it on.
+  useEffect(() => {
+    if (!lock || isRam || !c.circleId) return;
+    if (settings.sosOnLock) lock.show('sos', 'SamalaCare SOS', `Tap to open ${c.ramName}'s calm plan, step by step.`);
+    else lock.hide('sos');
+  }, [lock, isRam, settings.sosOnLock, c.circleId, c.ramName]);
+
+  // Ram's phone: a gentle chime at each routine time, today and tomorrow.
+  const chime = services.chime;
+  const chimesOn = (prof.data[0]?.chimes ?? 1) === 1;
+  const done = doneToday(d.events);
+  const now = new Date();
+  const dayKey = now.toDateString();
+  const plan = isRam && chimesOn ? buildChimes(d.routine, done, c.ramName, now) : [];
+  const planKey = `${dayKey}|${plan.map((p) => `${p.at.getTime()}:${p.title}`).join(',')}`;
+  const lastPlan = useRef('');
+  useEffect(() => {
+    if (!chime || !d.loaded || lastPlan.current === planKey) return;
+    lastPlan.current = planKey;
+    if (plan.length) chime.schedule(plan);
+    else chime.cancelAll();
+  }, [chime, d.loaded, planKey]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  return null;
+}
+
+function buildChimes(routine: Parameters<typeof todaysRoutine>[0], done: Set<string>, ramName: string, now: Date) {
+  const out: Array<{ at: Date; title: string; body: string }> = [];
+  for (const offset of [0, 1]) {
+    const day = new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset);
+    for (const i of todaysRoutine(routine, day)) {
+      if (offset === 0 && done.has(i.id)) continue;
+      const at = new Date(day);
+      at.setMinutes(minutesOf(i.time_hm));
+      if (at.getTime() <= now.getTime()) continue;
+      out.push({ at, title: `${i.label}`, body: `Time for ${i.label?.toLowerCase()}, ${ramName}.` });
+    }
+  }
+  // Android allows a limited number of alarms per app; 40 is plenty for two days.
+  return out.slice(0, 40);
+}

@@ -85,6 +85,7 @@ export function needsYou(input: {
   ramConsent: string | null;
   ramPhoneSetUp: boolean;
   familyCount: number;
+  hasHelpCard?: boolean;
   now?: Date;
 }): NeedItem[] {
   const now = input.now ?? new Date();
@@ -98,6 +99,7 @@ export function needsYou(input: {
     items.push({ key: 'backup', title: 'Add a backup email', detail: 'Keeps your account safe if you lose your phone.', action: 'Add', priority: 3 });
   if (input.ramConsent === 'later') items.push({ key: 'ram_consent', title: "Ask Ram, with pictures", detail: 'Ram can say yes in his own way.', action: 'Start', priority: 4 });
   if (!input.ramPhoneSetUp) items.push({ key: 'ram_phone', title: "Set up Ram's phone", detail: 'His own calm screen with now, next and stars.', action: 'Set up', priority: 5 });
+  if (input.hasHelpCard === false) items.push({ key: 'help_card', title: "Make Ram's help card", detail: 'For strangers if he is upset or alone. Goes on his lock screen.', action: 'Make', priority: 5.5 });
   if (input.familyCount === 0) items.push({ key: 'family', title: 'Add your co-parent', detail: 'They get their own sign-in and SOS alerts.', action: 'Add', priority: 6 });
   return items.sort((a, b) => a.priority - b.priority).slice(0, 3);
 }

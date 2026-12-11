@@ -8,17 +8,22 @@ import { minutesOf, showTime } from '../logic/parser';
 import { isToday, nowAndNext, openSos, starsToday, starsTotal } from '../logic/day';
 import { addEvent, completeRoutine } from '../data/actions';
 import { useCircleData } from './ParentHome';
+import { HelpCardView, useHelpCard } from './Help';
 
 // Ram's own screen. Calm, predictable, the same layout every day. Only now and next,
 // his stars and his calm corner. No logs, no reports, no adults' messages about him.
 
-type View_ = 'home' | 'stars' | 'calm' | 'success';
+type View_ = 'home' | 'stars' | 'calm' | 'success' | 'help';
 
 export function RamApp() {
-  const { db } = useApp();
+  const { db, services } = useApp();
   const c = useCircle();
   const d = useCircleData(c.circleId);
+  const help = useHelpCard(c.circleId, c.ramName);
   const [view, setView] = useState<View_>('home');
+
+  // Tapping the help card on the lock screen opens it big.
+  useEffect(() => services.onAction?.((a) => { if (a === 'help') setView('help'); }), [services]);
   const [success, setSuccess] = useState<{ label: string; icon: string | null } | null>(null);
   const [clockTick, setTick] = useState(0);
   const sosShown = useRef<string | null>(null);
@@ -42,6 +47,7 @@ export function RamApp() {
   const doneWith = async () => {
     if (!db || !c.actor || !nowItem) return;
     await completeRoutine(db, c.actor, nowItem, undefined, done.has(nowItem.id));
+    services.chime?.play();
     setSuccess({ label: nowItem.label ?? 'Done', icon: nowItem.icon });
     setView('success');
   };
@@ -52,6 +58,13 @@ export function RamApp() {
   };
 
   if (view === 'calm') return <CalmScreen onBack={() => setView('home')} />;
+  if (view === 'help')
+    return (
+      <Screen>
+        <HelpCardView ramName={c.ramName} h={help} onCall={(p) => services.phone.call(p)} />
+        <Button big label="Back" onPress={() => setView('home')} testID="help-back" />
+      </Screen>
+    );
   if (view === 'stars') return <MyStars onBack={() => setView('home')} list={list} done={done} stars={stars} goal={goal} reward={d.reward?.name ?? 'your treat'} total={starsTotal(d.events)} />;
 
   if (view === 'success' && success)
@@ -105,6 +118,7 @@ export function RamApp() {
         <Button testID="ram-help" label="I need help" icon="🙋" variant="secondary" style={{ flex: 1 }} onPress={needHelp} />
       </Row>
       <RamSays />
+      <Button testID="ram-help-card" variant="ghost" icon="🪪" label="My help card" onPress={() => setView('help')} />
     </Screen>
   );
 }

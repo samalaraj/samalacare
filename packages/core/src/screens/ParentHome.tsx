@@ -45,6 +45,7 @@ export function ParentHome() {
   const { db } = useApp();
   const d = useCircleData(c.circleId);
   const pending = usePending();
+  const helpCard = useQuery<{ id: string }>('SELECT id FROM help_card WHERE circle_id = ?', [c.circleId ?? '']);
   const consent = useQuery<{ answer: string }>("SELECT answer FROM consent WHERE circle_id = ? AND kind = 'ram_overall' ORDER BY created_at DESC LIMIT 1", [c.circleId ?? '']);
 
   const now = new Date();
@@ -62,6 +63,7 @@ export function ParentHome() {
     ramConsent: consent.data[0]?.answer ?? null,
     ramPhoneSetUp: !!ramMember && d.events.some((e) => e.by_role === 'ram'),
     familyCount: d.members.filter((m) => m.role === 'family').length,
+    hasHelpCard: helpCard.isLoading ? undefined : helpCard.data.length > 0,
     now,
   });
   const waiting = d.events.filter((e) => pending.has(e.id) && e.kind !== 'star').slice(0, 3);
@@ -72,6 +74,7 @@ export function ParentHome() {
     else if (key === 'family') go('addFamily');
     else if (key === 'ram_phone') go('ramPhone');
     else if (key === 'ram_consent') go('ramConsent');
+    else if (key === 'help_card') go('helpCard');
     else go('timeline');
   };
 

@@ -46,6 +46,18 @@ export interface PlatformServices {
   /** Small AI on the phone. Absent in the browser. */
   ai?: OnDeviceAi;
 
+  /** Android lock-screen card and SOS shortcut (absent in the browser). */
+  lockScreen?: LockScreen;
+
+  /** Gentle chimes: a soft sound now, and reminders at routine times (on Ram's phone). */
+  chime?: Chimes;
+
+  /** Reads a sign-in code from an incoming SMS, with the person's OK (Android). Returns a stop function. */
+  smsCode?(onCode: (code: string) => void): () => void;
+
+  /** Called when the person taps a SamalaCare notification button, e.g. "SOS". Returns an unsubscribe function. */
+  onAction?(handler: (action: 'sos' | 'help') => void): () => void;
+
   /** Registers a handler for the Android back button. Returns an unsubscribe function. */
   onBack?(handler: () => boolean): () => void;
 
@@ -68,4 +80,18 @@ export interface OnDeviceAi {
   warmUp?(): void;
   /** How big the download is, for the settings card. */
   downloadLabel?: string;
+}
+
+export interface LockScreen {
+  /** Shows (or updates) a card that stays on the lock screen. kind "help" is Ram's help card; "sos" is a parent's SOS shortcut. */
+  show(kind: 'help' | 'sos', title: string, body: string): Promise<boolean>;
+  hide(kind: 'help' | 'sos'): Promise<void>;
+}
+
+export interface Chimes {
+  /** A short soft sound, now. */
+  play(): void;
+  /** Replaces all chime reminders with these (today's remaining routine). */
+  schedule(items: Array<{ at: Date; title: string; body: string }>): Promise<void>;
+  cancelAll(): Promise<void>;
 }

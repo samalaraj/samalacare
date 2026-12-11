@@ -137,6 +137,7 @@ export function Sos() {
             <Button key={m.id} variant="secondary" icon="📞" label={`Call ${m.display_name}`} onPress={() => services.phone.call(m.phone!)} />
           ))}
           <Button testID="sos-112" variant="sos" icon="🚨" label="Someone is unsafe: call 112" onPress={() => services.phone.call('112')} />
+          <Button testID="sos-help-card" variant="secondary" icon="🪪" label={`Show ${ram}'s help card to someone`} onPress={() => go('showHelp')} />
         </View>
         <Gap />
         <Button testID="sos-calmer" big variant="ok" label={`${ram} is calmer now`} onPress={() => setPhase('after')} />

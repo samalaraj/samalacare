@@ -35,14 +35,16 @@ public class UploadHandler(Db db, AlertService alerts, SmsSender sms, IOptions<S
     private static readonly Dictionary<string, string[]> Writable = new()
     {
         ["consent"] = new[] { "circle_id", "kind", "answer", "text_version", "created_at" },
-        ["ram_profile"] = new[] { "circle_id", "name", "age", "about", "loves", "hard", "helps" },
+        ["ram_profile"] = new[] { "circle_id", "name", "age", "about", "loves", "hard", "helps", "chimes" },
+        // link_token is never written by a device: the server makes it (see HelpEndpoints).
+        ["help_card"] = new[] { "circle_id", "know", "helps", "avoid", "contacts", "on_lock" },
         ["routine_item"] = new[] { "circle_id", "time_hm", "label", "icon", "earns_star", "days", "active" },
         ["calm_plan"] = new[] { "circle_id", "early_signs", "steps", "avoid", "call_after_min" },
         ["reward"] = new[] { "circle_id", "name", "icon", "stars", "daily", "active" },
         ["event"] = new[] { "circle_id", "kind", "at", "by_name", "by_role", "text", "data", "ram_visible", "ref_id", "created_at" },
     };
 
-    private static readonly HashSet<string> IntColumns = new() { "age", "earns_star", "active", "call_after_min", "stars", "daily", "ram_visible", "alerts_on" };
+    private static readonly HashSet<string> IntColumns = new() { "age", "earns_star", "active", "call_after_min", "stars", "daily", "ram_visible", "alerts_on", "chimes", "on_lock" };
     private static readonly HashSet<string> TimeColumns = new() { "at", "created_at", "backup_skipped_at" };
 
     public async Task<int> ApplyAsync(string me, List<CrudOp> batch)
@@ -186,6 +188,7 @@ public class UploadHandler(Db db, AlertService alerts, SmsSender sms, IOptions<S
             case "routine_item":
             case "calm_plan":
             case "reward":
+            case "help_card":
                 return await FamilyRecordAsync(c, me, op, d);
         }
         return false;
@@ -198,7 +201,8 @@ public class UploadHandler(Db db, AlertService alerts, SmsSender sms, IOptions<S
         var existingCircle = await c.ExecuteScalarAsync<string?>($"SELECT circle_id FROM {table} WHERE id=@Id", new { op.Id });
         var circleId = existingCircle ?? Str(d, "circle_id");
         if (!FamilyRoles.Contains(await RoleAsync(c, me, circleId))) return false;
-        var versioned = table is "ram_profile" or "calm_plan" or "routine_item";
+        var versioned = table is "ram_profile" or "calm_plan" or "routine_item" or "help_card";
+        var hasUpdatedBy = table is "ram_profile" or "calm_plan" or "help_card";
 
         if (op.Op == "DELETE")
         {
@@ -218,8 +222,8 @@ public class UploadHandler(Db db, AlertService alerts, SmsSender sms, IOptions<S
         {
             if (op.Op != "PUT") return false;
             var names = new List<string> { "id", "circle_id" }.Concat(cols).ToList();
-            var extra = table is "ram_profile" or "calm_plan" ? ", updated_by" : "";
-            var extraVal = table is "ram_profile" or "calm_plan" ? ", @me" : "";
+            var extra = hasUpdatedBy ? ", updated_by" : "";
+            var extraVal = hasUpdatedBy ? ", @me" : "";
             await c.ExecuteAsync($"INSERT INTO {table}({string.Join(",", names)}{extra}) VALUES ({string.Join(",", names.Select(n => "@" + n))}{extraVal})", p);
         }
         else
@@ -227,7 +231,7 @@ public class UploadHandler(Db db, AlertService alerts, SmsSender sms, IOptions<S
             if (cols.Count == 0) return true;
             var sets = cols.Select(k => $"{k}=@{k}").ToList();
             if (versioned) sets.Add("version = version + 1");
-            if (table is "ram_profile" or "calm_plan") { sets.Add("updated_by=@me"); }
+            if (hasUpdatedBy) { sets.Add("updated_by=@me"); }
             if (versioned) sets.Add("updated_at=now()");
             await c.ExecuteAsync($"UPDATE {table} SET {string.Join(",", sets)} WHERE id=@id", p);
         }
@@ -284,10 +288,7 @@ public class UploadHandler(Db db, AlertService alerts, SmsSender sms, IOptions<S
                         alerts = d.TryGetValue("alerts_on", out var a) ? (long)(Value("alerts_on", a) ?? 1L) : 1L,
                         status = existingPerson is null ? "invited" : "active",
                     });
-                var inviter = await c.ExecuteScalarAsync<string?>("SELECT display_name FROM membership WHERE circle_id=@circleId AND person_id=@me", new { circleId, me });
-                var ram = await c.ExecuteScalarAsync<string?>("SELECT name FROM ram_profile WHERE circle_id=@circleId", new { circleId }) ?? "Ram";
-                var text = smsOpt.Value.InviteTemplate.Replace("{who}", inviter ?? "Your family").Replace("{ram}", ram).Replace("{link}", appOpt.Value.PublicUrl);
-                _ = sms.SendAsync(invite, text.Trim(), SmsPurpose.Invite);
+                await SendInviteAsync(c, me, circleId!, invite);
                 return true;
             }
             return false;
@@ -311,9 +312,33 @@ public class UploadHandler(Db db, AlertService alerts, SmsSender sms, IOptions<S
         var sets = new List<string>();
         foreach (var k in new[] { "display_name", "relation", "alerts_on" })
             if (d.ContainsKey(k)) { sets.Add($"{k}=@{k}"); p.Add(k, Value(k, d[k])); }
-        if (d.ContainsKey("phone")) { sets.Add("phone=@phone"); p.Add("phone", OtpService.NormaliseMobile(Str(d, "phone"))); }
+        string? newInvite = null;
+        if (d.ContainsKey("phone"))
+        {
+            var phone = OtpService.NormaliseMobile(Str(d, "phone"));
+            sets.Add("phone=@phone"); p.Add("phone", phone);
+            // Someone who has not signed in yet: the new number is the one that claims their place.
+            var status = await c.ExecuteScalarAsync<string?>("SELECT status FROM membership WHERE id=@Id", new { op.Id });
+            if (isOwner && status == "invited" && phone is not null)
+            {
+                var claimed = await c.ExecuteScalarAsync<string?>(
+                    "SELECT person_id FROM sign_in_method WHERE kind='mobile' AND value=@phone AND removed_at IS NULL", new { phone });
+                if (claimed is not null) { sets.Add("person_id=@claimed, status='active'"); p.Add("claimed", claimed); }
+                sets.Add("invite_phone=@phone");
+                newInvite = claimed is null ? phone : null;
+            }
+        }
         if (isOwner && Str(d, "status") == "removed" && existingRole is not ("owner" or "ram")) sets.Add("status='removed'");
         if (sets.Count > 0) await c.ExecuteAsync($"UPDATE membership SET {string.Join(",", sets)} WHERE id=@id", p);
+        if (newInvite is not null) await SendInviteAsync(c, me, cid, newInvite);
         return true;
+    }
+
+    private async Task SendInviteAsync(NpgsqlConnection c, string me, string circleId, string invite)
+    {
+        var inviter = await c.ExecuteScalarAsync<string?>("SELECT display_name FROM membership WHERE circle_id=@circleId AND person_id=@me", new { circleId, me });
+        var ram = await c.ExecuteScalarAsync<string?>("SELECT name FROM ram_profile WHERE circle_id=@circleId", new { circleId }) ?? "Ram";
+        var text = smsOpt.Value.InviteTemplate.Replace("{who}", inviter ?? "Your family").Replace("{ram}", ram).Replace("{link}", appOpt.Value.PublicUrl);
+        _ = sms.SendAsync(invite, text.Trim(), SmsPurpose.Invite);
     }
 }

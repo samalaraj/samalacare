@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { AppProvider, useApp, useCircle, usePending } from './AppContext';
 import type { PlatformServices } from '../services';
@@ -14,6 +14,9 @@ import { Sos } from '../screens/Sos';
 import { RamApp } from '../screens/RamApp';
 import { AddFamily, ChangePin, CircleTab, MoreTab, RamConsent, RamPhone, RamTab, Timeline } from '../screens/Tabs';
 import { EditCalmPlan, EditProfile, EditReward, EditRoutine } from '../screens/Edit';
+import { EditHelpCard, ShowHelpCard } from '../screens/Help';
+import { ChangeMobile, EditMember } from '../screens/People';
+import { Background } from './Background';
 
 function Loading({ text = 'Getting things ready…' }: { text?: string }) {
   return (
@@ -27,12 +30,12 @@ function Loading({ text = 'Getting things ready…' }: { text?: string }) {
 function Signed() {
   const { session } = useApp();
   const c = useCircle();
-  if (session?.mode === 'ram') return <RamApp />;
+  if (session?.mode === 'ram') return <><Background /><RamApp /></>;
   if (c.loading) return <Loading />;
   // Already part of a family on the server: wait for it to arrive on this device, never start setup again.
   if (!c.circleId && session?.person.has_circle) return <Loading text={"Bringing your family's information to this device…\nThe first time on a new device this needs the internet."} />;
   if (!c.circleId) return <Onboarding />;
-  return <ParentShell />;
+  return <><Background /><ParentShell /></>;
 }
 
 function ParentShell() {
@@ -40,6 +43,10 @@ function ParentShell() {
   const c = useCircle();
   const pending = usePending();
   const [tab, setTab] = useState('home');
+  const { services, go } = useApp();
+
+  // The SOS card on the lock screen opens the calm plan straight away.
+  useEffect(() => services.onAction?.((a) => { if (a === 'sos') go('sos'); }), [services]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Pushed screens cover the tabs.
   switch (route.name) {
@@ -55,6 +62,10 @@ function ParentShell() {
     case 'editRoutine': return <Wrap><EditRoutine /></Wrap>;
     case 'editCalmPlan': return <Wrap><EditCalmPlan /></Wrap>;
     case 'editReward': return <Wrap><EditReward /></Wrap>;
+    case 'helpCard': return <Wrap><EditHelpCard /></Wrap>;
+    case 'showHelp': return <Wrap><ShowHelpCard /></Wrap>;
+    case 'editMember': return <Wrap><EditMember /></Wrap>;
+    case 'changeMobile': return <Wrap><ChangeMobile /></Wrap>;
   }
 
   const title = tab === 'home' ? `${greeting()}, ${c.myName}` : tab === 'ram' ? c.ramName : tab === 'circle' ? 'Care circle' : 'More';

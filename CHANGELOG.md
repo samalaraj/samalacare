@@ -4,6 +4,28 @@ Each Android build is named `SamalaCare-android-v<version>-build<number>.apk`. T
 build number are also shown in the app: at the bottom of the log-in screen, and under **More**.
 The browser version shows its version and the date and time it was built, in the same places.
 
+## 0.3.0 (11 December 2026): phase 1 complete
+
+- **Help card for strangers.** Ram tab → Help card. A few plain lines (what to know, what helps,
+  what to avoid) and who to call. It shows on the **lock screen of Ram's Android phone**, under
+  "My help card" on his screen, and from the SOS screen ("Show Ram's help card to someone").
+- **QR code.** Make a QR code for Ram's bag or ID card. Anyone who scans it sees only the help
+  card and can call the family. "Make a new QR code" stops the old one; "Stop the QR code" turns
+  it off. The page is slowed down for anyone trying many links.
+- **SOS on the lock screen (Android).** More → Lock screen → "SOS card on my lock screen".
+  Tapping it opens the calm plan straight away, even with no internet.
+- **Gentle chimes on Ram's phone.** A soft two-note chime at each time in his usual day, and when
+  he finishes something. Parents can turn it off in Ram tab → Edit profile.
+- **Sign-in code fills in by itself (Android).** When the SMS arrives, Android asks
+  "Allow SamalaCare to read this message?". Tap Allow and the code is typed for you.
+- **Change a family member's name or number.** Care circle → "Change name or number". If they
+  have not signed in yet, the new number is the one they sign in with, and they get a new text.
+  Parents can also remove a family member.
+- **Change my own mobile number.** More → "Change my mobile number". A code goes to the new number
+  first. Your Person ID and everything about Ram stay the same.
+- "Needs you" now suggests making Ram's help card.
+- iPhone on-phone AI moves to phase 4, together with the first TestFlight build.
+
 ## 0.2.2 (11 December 2026)
 
 Talk understands better (from Raj's test of 0.2.0):

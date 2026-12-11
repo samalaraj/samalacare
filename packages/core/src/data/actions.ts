@@ -162,7 +162,7 @@ export async function addFamilyMember(db: AbstractPowerSyncDatabase, circleId: s
   );
 }
 
-export async function updateMembership(db: AbstractPowerSyncDatabase, id: string, m: { display_name?: string; phone?: string; alerts_on?: number }) {
+export async function updateMembership(db: AbstractPowerSyncDatabase, id: string, m: { display_name?: string; phone?: string; alerts_on?: number; relation?: string }) {
   const cols = Object.entries(m).filter(([, v]) => v !== undefined);
   if (!cols.length) return;
   await db.execute(`UPDATE membership SET ${cols.map(([k]) => `${k} = ?`).join(', ')} WHERE id = ?`, [...cols.map(([, v]) => v), id]);
@@ -174,4 +174,34 @@ export async function updatePerson(db: AbstractPowerSyncDatabase, id: string, p:
   const exists = await db.getOptional('SELECT id FROM person WHERE id = ?', [id]);
   if (!exists) return; // not synced yet; the next sign-in sets it
   await db.execute(`UPDATE person SET ${cols.map(([k]) => `${k} = ?`).join(', ')} WHERE id = ?`, [...cols.map(([, v]) => v), id]);
+}
+
+export interface HelpCardDraft { know: string; helps: string; avoid: string; contacts: string[]; on_lock: number }
+
+export const DEFAULT_HELP = (name: string): HelpCardDraft => ({
+  know: `My name is ${name}. I am autistic. I may not answer when you talk to me, and loud places can upset me.`,
+  helps: 'Speak slowly and simply. Give me a little space. Please call my family.',
+  avoid: "Please don't touch me, shout, or crowd around me.",
+  contacts: [],
+  on_lock: 1,
+});
+
+/** Ram's help card (what a stranger may see). Saved on this device first, like everything else. */
+export async function saveHelpCard(db: AbstractPowerSyncDatabase, circleId: string, h: HelpCardDraft) {
+  const existing = await db.getOptional<{ id: string }>('SELECT id FROM help_card WHERE id = ?', [circleId]);
+  const contacts = JSON.stringify(h.contacts);
+  if (!existing)
+    await db.execute('INSERT INTO help_card (id, circle_id, know, helps, avoid, contacts, on_lock, version, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?)',
+      [circleId, circleId, h.know, h.helps, h.avoid, contacts, h.on_lock, nowIso()]);
+  else
+    await db.execute('UPDATE help_card SET know = ?, helps = ?, avoid = ?, contacts = ?, on_lock = ?, updated_at = ? WHERE id = ?',
+      [h.know, h.helps, h.avoid, contacts, h.on_lock, nowIso(), circleId]);
+}
+
+export async function setChimes(db: AbstractPowerSyncDatabase, circleId: string, on: boolean) {
+  await db.execute('UPDATE ram_profile SET chimes = ?, updated_at = ? WHERE id = ?', [on ? 1 : 0, nowIso(), circleId]);
+}
+
+export async function removeMember(db: AbstractPowerSyncDatabase, id: string) {
+  await db.execute("UPDATE membership SET status = 'removed' WHERE id = ?", [id]);
 }

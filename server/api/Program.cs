@@ -1,5 +1,6 @@
 using SamalaCare.Api;
 using SamalaCare.Api.Auth;
+using SamalaCare.Api.Help;
 using SamalaCare.Api.Messaging;
 using SamalaCare.Api.Sync;
 
@@ -51,6 +52,7 @@ app.MapGet("/api/health", async (Db db) =>
 app.MapGet("/.well-known/jwks.json", (SigningKeys keys) => Results.Json(keys.Jwks()));
 
 AuthEndpoints.Map(app);
+HelpEndpoints.Map(app);
 app.MapPost("/api/sync/upload", UploadHandler.Endpoint);
 
 app.Run();

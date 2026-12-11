@@ -23,11 +23,26 @@ function speechRecognition(): (new () => SR) | null {
 
 const isMobile = () => /Android|iPhone|iPad/i.test(navigator.userAgent);
 
+// Gentle chimes in the browser: a soft sound, and reminders while the page is open.
+const timers: number[] = [];
+const webChime = {
+  play() { try { const a = new Audio('/chime.wav'); a.volume = 0.6; a.play().catch(() => undefined); } catch { /* ignore */ } },
+  async schedule(items: Array<{ at: Date; title: string; body: string }>) {
+    webChime.cancelAll();
+    for (const it of items) {
+      const ms = it.at.getTime() - Date.now();
+      if (ms > 0 && ms < 2 ** 31 - 1) timers.push(window.setTimeout(() => webChime.play(), ms));
+    }
+  },
+  async cancelAll() { while (timers.length) window.clearTimeout(timers.pop()); },
+};
+
 function makeServices(): PlatformServices {
   const dbs = new Map<string, PowerSyncDatabase>();
   const serverUrl = process.env.NEXT_PUBLIC_SERVER_URL || window.location.origin;
   return {
     ai: makeWebAi(() => serverUrl),
+    chime: webChime,
     platform: 'web',
     // The browser app is served by the same server as the API.
     defaultServerUrl: process.env.NEXT_PUBLIC_SERVER_URL || window.location.origin,
