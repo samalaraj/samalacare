@@ -1,7 +1,7 @@
 Pod::Spec.new do |s|
   s.name           = 'SamalaAi'
-  s.version        = '0.1.0'
-  s.summary        = 'SamalaCare on-phone AI (iPhone support comes in a later phase)'
+  s.version        = '0.2.0'
+  s.summary        = 'SamalaCare on-phone AI (LiteRT-LM, the same engine and model file as Android)'
   s.author         = 'SamalaCare'
   s.homepage       = 'https://example.invalid/samalacare'
   s.license        = 'UNLICENSED'
@@ -10,4 +10,11 @@ Pod::Spec.new do |s|
   s.static_framework = true
   s.dependency 'ExpoModulesCore'
   s.source_files = '**/*.swift'
+
+  # Google's LiteRT-LM Swift package (a prebuilt framework), through React Native's helper.
+  spm_dependency(s,
+    url: 'https://github.com/google-ai-edge/LiteRT-LM',
+    requirement: { kind: 'exactVersion', version: '0.20.2' },
+    products: ['LiteRTLM']
+  )
 end

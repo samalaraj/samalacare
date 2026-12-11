@@ -309,7 +309,7 @@ On the **Variables** tab, make sure `SERVER_URL` is there (from Part 8).
 4. Under **Internal Testing**, create a group, add yourself (and anyone in your Apple team), and add the build.
 5. On the iPhone, install **TestFlight** from the App Store. You get an email invitation. Open it and tap **Install**.
 
-**On the iPhone in phase 1:** voice uses Apple's own speech recognition. The small AI on the phone comes in a later phase. The built-in reader is used instead and works fully offline.
+**On the iPhone:** voice uses Apple's own speech recognition. On iPhones with about 6 GB of memory or more (iPhone 13 Pro, 14, 15 and newer), More → Small AI downloads the same small AI as Android (about 550 MB, over Wi-Fi). Other iPhones use the built-in reader, which works fully offline.
 
 ---
 

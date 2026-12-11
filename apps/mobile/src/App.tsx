@@ -42,7 +42,7 @@ async function databaseKey(personId: string) {
 const MODEL_FILE = `${FileSystem.documentDirectory ?? ''}samalacare-model.litertlm`;
 
 function makeAi(): OnDeviceAi | undefined {
-  if (Platform.OS !== 'android') return undefined;
+  if (Platform.OS !== 'android' && Platform.OS !== 'ios') return undefined;
   if (!SamalaAi) {
     // Show the card anyway, so a missing AI part is visible rather than silently hidden.
     const missing = async () => { throw new Error('The small AI is not available in this version of the app.'); };
