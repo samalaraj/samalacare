@@ -1,0 +1,43 @@
+name: iPhone build check
+
+# Builds the iPhone app for the iPhone simulator on a Mac, without signing and without uploading.
+# It needs no Apple account or secrets. It catches iPhone build errors before you run the
+# TestFlight workflow (ios.yml), which needs the Apple secrets.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+  pull_request:
+    paths: ['apps/mobile/**', 'packages/core/**', '.github/workflows/ios-check.yml']
+
+jobs:
+  simulator-build:
+    runs-on: macos-15
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+      - run: npm ci --no-audit --no-fund
+      - name: Make the iPhone project
+        working-directory: apps/mobile
+        run: npx expo prebuild --platform ios --clean
+      - name: Build for the iPhone simulator (Release, no signing)
+        working-directory: apps/mobile/ios
+        run: |
+          set -o pipefail
+          xcodebuild -workspace SamalaCare.xcworkspace -scheme SamalaCare -configuration Release \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            CODE_SIGNING_ALLOWED=NO build | tail -80
+      - name: Check the small AI part is inside the app
+        run: |
+          APP=$(find ~/Library/Developer/Xcode/DerivedData -path '*Release-iphonesimulator/SamalaCare.app' -maxdepth 6 | head -1)
+          echo "App: $APP"
+          ls "$APP" | head -50
+          grep -rq "SamalaAiModule" "$APP" && echo "::notice title=Small AI::SamalaAi module is in the app." || echo "::warning::SamalaAi module not found in the app"
