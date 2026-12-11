@@ -31,10 +31,21 @@ jobs:
       - name: Build for the iPhone simulator (Release, no signing)
         working-directory: apps/mobile/ios
         run: |
-          set -o pipefail
+          set +e
           xcodebuild -workspace SamalaCare.xcworkspace -scheme SamalaCare -configuration Release \
             -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
-            CODE_SIGNING_ALLOWED=NO build | tail -80
+            CODE_SIGNING_ALLOWED=NO build > $RUNNER_TEMP/build.log 2>&1
+          CODE=$?
+          echo "=== First errors ==="
+          grep -n -B2 -A6 -E "error:|fatal error" $RUNNER_TEMP/build.log | head -150
+          echo "=== End of log ==="
+          tail -40 $RUNNER_TEMP/build.log
+          exit $CODE
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ios-simulator-build-log
+          path: ${{ runner.temp }}/build.log
       - name: Check the small AI part is inside the app
         run: |
           APP=$(find ~/Library/Developer/Xcode/DerivedData -path '*Release-iphonesimulator/SamalaCare.app' -maxdepth 6 | head -1)
