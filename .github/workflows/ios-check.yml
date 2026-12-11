@@ -32,7 +32,7 @@ jobs:
           set +e
           xcodebuild -workspace SamalaCare.xcworkspace -scheme SamalaCare -configuration Release \
             -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
-            CODE_SIGNING_ALLOWED=NO build > $RUNNER_TEMP/build.log 2>&1
+            ARCHS=arm64 ONLY_ACTIVE_ARCH=NO CODE_SIGNING_ALLOWED=NO build > $RUNNER_TEMP/build.log 2>&1
           CODE=$?
           echo "=== First errors ==="
           grep -n -B2 -A6 -E "error:|fatal error" $RUNNER_TEMP/build.log | head -150
