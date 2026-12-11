@@ -15,6 +15,9 @@ The browser version shows its version and the date and time it was built, in the
 - **Privacy and your data.** A plain-language privacy page at /privacy (needed for the Play Store),
   and a card under More saying who to write to for a copy of your data or to have it deleted. Set
   OPERATOR_NAME and CONTACT_EMAIL on the server.
+- **iPhone.** The small on-phone AI now works on iPhones with about 6 GB of memory (iPhone 13 Pro,
+  14, 15 and newer), with the same model file as Android. iPhone builds use Xcode 27, and a new
+  automatic iPhone build check runs on every change.
 - **Play Store file.** Once your own signing key is added to GitHub, each build also makes a
   `-playstore.aab` file to upload to Google Play internal testing.
 - Tested: two phones editing offline; closing the app straight after a change with no internet (the
