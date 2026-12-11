@@ -4,6 +4,18 @@ Each Android build is named `SamalaCare-android-v<version>-build<number>.apk`. T
 build number are also shown in the app: at the bottom of the log-in screen, and under **More**.
 The browser version shows its version and the date and time it was built, in the same places.
 
+## 0.2.2 (11 December 2026)
+
+Talk understands better (from Raj's test of 0.2.0):
+
+- "He usually gets up at 6:30 but today he got up late around 7:30" now saves only today's
+  wake-up, at 7:30, marked "(late)". Sentences about what usually happens are left out.
+- Times said in words work: "seven thirty", "quarter past eight", "quarter to nine".
+- "Gets up" counts as waking up; "a little bit late" is no longer mistaken for biting.
+- The small AI gets clearer instructions and an example. If it ever drops a time you said,
+  the built-in reader's answer is used instead.
+- Android voice waits longer through pauses before restarting, so fewer words are lost.
+
 ## 0.2.1 (11 December 2026)
 
 - The browser version now shows the date and time it was built (India time), for example

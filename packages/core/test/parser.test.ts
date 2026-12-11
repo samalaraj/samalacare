@@ -76,3 +76,23 @@ test('"and" between two activities splits them', () => {
   const f = parseDayTalk('he ate well and was happy', routine, 13 * 60);
   assert.equal(f.length, 1);
 });
+
+test('usual times are ignored; what happened today is kept (Raj, 0.2.0 test)', () => {
+  const show = (t: string) => parseDayTalk(t, routine, 12 * 60).map((x) => `${hm(x.minutes)} ${x.kind} ${x.label}`);
+  assert.deepEqual(show('Ram typically gets up at 6:30 but today he got up a little bit late by around 7:30'), ['07:30 routine_done Wake up (late)']);
+  assert.deepEqual(show('normally he gets up at six thirty but today it was seven thirty'), ['07:30 routine_done Wake up']);
+  assert.deepEqual(show('He usually wakes at 6:30, today he woke up at 7:30 and had breakfast at 8:15'), ['07:30 routine_done Wake up', '08:15 routine_done Breakfast']);
+});
+
+test('spoken times in words', () => {
+  assert.equal(findTime('breakfast at about quarter past eight')!.minutes, 8 * 60 + 15);
+  assert.equal(findTime('left at quarter to nine')!.minutes, 8 * 60 + 45);
+  assert.equal(findTime('it was seven thirty')!.minutes, 7 * 60 + 30);
+  assert.equal(findTime('at seven')!.minutes, 7 * 60);
+  assert.equal(findTime('he has seven toys'), null);
+});
+
+test('"a little bit late" is not a hard moment', () => {
+  const e = parseDayTalk('He was a bit slow getting up', routine, 12 * 60);
+  assert.ok(e.every((x) => x.kind !== 'hard_moment'));
+});

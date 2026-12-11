@@ -153,6 +153,14 @@ function makeServices(): PlatformServices {
             addsPunctuation: true,
             // Uses the phone's normal speech service; it works offline when the phone has the language downloaded.
             requiresOnDeviceRecognition: false,
+            // Wait through pauses instead of stopping after a second or two of silence (Android).
+            androidIntentOptions: {
+              EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS: 8000,
+              EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS: 6000,
+              EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS: 15000,
+            },
+            // Tell iPhone this is dictation, which keeps listening through pauses.
+            iosTaskHint: 'dictation',
           });
         };
         const subs = [
@@ -160,7 +168,9 @@ function makeServices(): PlatformServices {
             const t = e.results[0]?.transcript ?? '';
             if (e.isFinal) {
               // Android sends each finished phrase on its own; iPhone sends the whole session so far.
-              segment = Platform.OS === 'ios' ? t : join(segment, t);
+              // Some phones repeat the whole session so far: then replace rather than add.
+              const repeats = segment && t.toLowerCase().startsWith(segment.toLowerCase());
+              segment = Platform.OS === 'ios' || repeats ? t : join(segment, t);
               interim = '';
             } else {
               interim = t;
@@ -180,7 +190,7 @@ function makeServices(): PlatformServices {
             segment = ''; interim = '';
             // Start again after a pause, unless the person tapped stop (or 10 minutes passed).
             if (!stopped && !fatal && Date.now() - startedAt < 10 * 60_000) {
-              setTimeout(() => { if (!stopped) { try { begin(); } catch { finish(); } } else finish(); }, 250);
+              setTimeout(() => { if (!stopped) { try { begin(); } catch { finish(); } } else finish(); }, 50);
             } else {
               finish();
             }

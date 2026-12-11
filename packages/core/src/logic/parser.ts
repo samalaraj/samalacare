@@ -50,6 +50,13 @@ const WORD_NUMBERS: Record<string, number> = {
   one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12,
 };
 
+const MINUTE_WORDS: Record<string, number> = {
+  ohfive: 5, five: 5, ten: 10, fifteen: 15, twenty: 20, twentyfive: 25, thirty: 30, thirtyfive: 35, forty: 40, fortyfive: 45, fifty: 50, fiftyfive: 55,
+};
+
+/** "usually", "every day": about the usual routine, not about what happened today. */
+const HABIT = /\b(usually|typically|normally|generally|always|every ?day|most days|on weekdays|regularly)\b/i;
+
 interface FoundTime { minutes: number; explicitHalf: boolean; index: number; length: number }
 
 /**
@@ -63,6 +70,22 @@ export function findTime(clause: string, routineMode = false): FoundTime | null 
   if (half) {
     const h = Number(half[1]) || WORD_NUMBERS[half[1]];
     if (h) return { minutes: h * 60 + 30, explicitHalf: false, index: half.index, length: half[0].length };
+  }
+  // "quarter past eight", "quarter to nine"
+  const quarter = /quarter (past|to) (\d{1,2}|\w+)/.exec(s);
+  if (quarter) {
+    const h = Number(quarter[2]) || WORD_NUMBERS[quarter[2]];
+    if (h) return { minutes: quarter[1] === 'past' ? h * 60 + 15 : h * 60 - 15, explicitHalf: false, index: quarter.index, length: quarter[0].length };
+  }
+  // "seven thirty", "six fifteen", "eight o'clock", "at seven"
+  const words = new RegExp(`\\b(${Object.keys(WORD_NUMBERS).join('|')})(?:\\s+(o'? ?clock|oh five|five|ten|fifteen|twenty|twenty[- ]five|thirty|thirty[- ]five|forty|forty[- ]five|fifty|fifty[- ]five))?\\b`).exec(s);
+  if (words) {
+    const before = s.slice(Math.max(0, words.index - 9), words.index);
+    const cue = /(at|by|around|about|till|until|from|before|after|was|is)\s*$/.test(before);
+    if (words[2] || cue) {
+      const mins = words[2] && !/clock/.test(words[2]) ? MINUTE_WORDS[words[2].replace(/[- ]/g, '')] ?? 0 : 0;
+      return { minutes: WORD_NUMBERS[words[1]] * 60 + mins, explicitHalf: false, index: words.index, length: words[0].length };
+    }
   }
   const re = /\b(\d{1,2})(?::(\d{2}))?\s*(a\.?m\.?|p\.?m\.?|in the morning|in the evening|at night|in the afternoon)?(?=\W|$)/g;
   let m: RegExpExecArray | null;
@@ -100,7 +123,7 @@ function splitOnActivities(text: string): string {
 
 export function splitClauses(text: string): string[] {
   return splitOnActivities(text.replace(/\s+/g, ' ').replace(/(\d)\.(\d{2})\b/g, '$1:$2'))
-    .split(/(?:[.;!?\n]+|,\s*(?:and\s+)?then\b|,|\bthen\b|\band then\b|\bafter that\b|\bafterwards\b|\band\s+(?=(?:he|she|we|they|ram|i)\b))/i)
+    .split(/(?:[.;!?\n]+|,\s*(?:and\s+)?then\b|,|\bthen\b|\band then\b|\bafter that\b|\bafterwards\b|\band\s+(?=(?:he|she|we|they|ram|i)\b)|\bbut\b|\bhowever\b|\bwhereas\b|\bthough\b)/i)
     .map((c) => c.trim().replace(/^(and|so|but|also)\s+/i, '').trim())
     .filter((c) => c.length > 1);
 }
@@ -153,12 +176,19 @@ export function parseDayTalk(text: string, routine: RoutineLike[], nowMinutes: n
   const clauses = splitClauses(text);
   let lastMinutes: number | null = null;
 
+  let lastAct: ReturnType<typeof matchActivity> | undefined;
   for (const clause of clauses) {
     // "Ram said 'train good'" / he says "car car"
     const said = /\b(?:ram|he|she)\s+(?:said|says|told me|was saying)\s*[:,]?\s*["“']?([^"”']+)["”']?/i.exec(clause);
     const t = findTime(clause);
-    const act = matchActivity(clause);
-    const hard = HARD_WORDS.test(clause) && !/\bno (meltdown|hard)/i.test(clause);
+    let act = matchActivity(clause);
+    // "He usually gets up at 6:30": the usual routine, not today. Remember the activity for "but today it was 7:30".
+    if (HABIT.test(clause) && !/\btoday\b/i.test(clause) && !said) { lastAct = act ?? lastAct; continue; }
+    if (!act && t && lastAct && /^(today|it was|it's|was|this morning)\b/i.test(clause)) act = lastAct;
+    lastAct = act ?? lastAct;
+    // "a little bit late" is not biting.
+    const hardText = clause.replace(/\b(a little bit|a bit|little bit)\b/gi, 'slightly');
+    const hard = HARD_WORDS.test(hardText) && !/\bno (meltdown|hard)/i.test(clause);
 
     let minutes: number;
     let timeGiven = false;
@@ -195,7 +225,7 @@ export function parseDayTalk(text: string, routine: RoutineLike[], nowMinutes: n
         kind: r ? 'routine_done' : 'log',
         minutes,
         timeGiven,
-        label: r?.label ?? act.label,
+        label: (r?.label ?? act.label) + (/\blate\b/i.test(clause) ? ' (late)' : /\bearly\b/i.test(clause) ? ' (early)' : ''),
         icon: (r?.icon as IconKey) ?? act.icon,
         text: clause,
         routineItemId: r?.id,

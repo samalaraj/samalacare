@@ -11,19 +11,29 @@ export interface Interpretation { entries: ParsedEntry[]; by: 'ai' | 'reader'; m
 
 export function buildPrompt(text: string, routine: RoutineLike[], nowMinutes: number) {
   const r = routine.map((i) => `${i.id}|${i.time_hm}|${i.label}`).join('\n');
-  return `You turn a parent's spoken update about their son into timeline entries.
+  return `You turn a parent's spoken update about their son into timeline entries for TODAY.
 Current time: ${hm(nowMinutes)} (24h).
 His usual routine (id|time|activity):
 ${r}
 
-Reply with JSON only: a list of objects with keys
-"time" (HH:MM, 24h; if not said, use the routine time if it has passed, else the current time),
-"kind" ("routine_done" if it matches a routine activity, "hard_moment" for meltdowns or upsets, "ram_says" for his own words, otherwise "log"),
-"label" (2 to 5 words), "routine_id" (from the list, or null).
-Do not invent anything that was not said.
+Rules:
+- Only things that happened today. Ignore what "usually", "typically" or "normally" happens.
+- Use the exact time the parent said for that thing. If no time was said, use the routine time if it has passed, else the current time.
+- One entry for each thing that happened. Never drop a time the parent said.
+- "kind": "routine_done" if it matches a routine activity, "hard_moment" for meltdowns or upsets, "ram_says" for his own words, otherwise "log".
+- "label": 2 to 6 words. "routine_id": from the list, or null.
+- Do not invent anything that was not said.
+
+Example. Parent said: "He usually gets up at 6:30 but today he got up late around 7:30, then he was upset in the car"
+JSON: [{"time":"07:30","kind":"routine_done","label":"Woke up late","routine_id":"<id of wake up>"},{"time":"07:35","kind":"hard_moment","label":"Upset in the car","routine_id":null}]
 
 Parent said: "${text.replace(/"/g, "'")}"
 JSON:`;
+}
+
+/** The small AI must not lose a time the parent clearly said; the reader finds those reliably. */
+function aiMissesSaidTimes(ai: ParsedEntry[], reader: ParsedEntry[]) {
+  return reader.some((r) => r.timeGiven && !ai.some((a) => Math.abs(a.minutes - r.minutes) <= 5));
 }
 
 export function parseAiReply(reply: string, routine: RoutineLike[]): ParsedEntry[] | null {
@@ -65,8 +75,11 @@ export async function interpretTalk(text: string, routine: RoutineLike[], nowMin
           new Promise<string>((_, rej) => setTimeout(() => rej(new Error('slow')), 12000)),
         ]);
         const entries = parseAiReply(reply, routine);
-        // Future times are never right for "what happened": fall back if the model drifted.
-        if (entries && entries.every((e) => e.minutes <= nowMinutes + 5)) return { entries, by: 'ai', ms: Date.now() - t0 };
+        // Future times are never right for "what happened", and a time the parent said must not be lost:
+        // fall back to the reader if the model drifted.
+        const reader = parseDayTalk(text, routine, nowMinutes);
+        if (entries && entries.every((e) => e.minutes <= nowMinutes + 5) && !aiMissesSaidTimes(entries, reader))
+          return { entries, by: 'ai', ms: Date.now() - t0 };
       }
     } catch {
       /* fall through to the reader */

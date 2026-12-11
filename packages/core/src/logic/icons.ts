@@ -17,7 +17,7 @@ export const iconFor = (key?: string | null) => ICONS[(key as IconKey) ?? 'star'
 
 /** Words that point to each activity. Order matters: more specific first. */
 export const ACTIVITY_WORDS: Array<{ icon: IconKey; label: string; plan?: string; words: RegExp; half?: 'am' | 'pm' }> = [
-  { icon: 'wake', label: 'Woke up', plan: 'Wake up', words: /\b(wake|woke|waking|got up|is up|was up|up at|^up)\b/i, half: 'am' },
+  { icon: 'wake', label: 'Woke up', plan: 'Wake up', words: /\b(wake|wakes|woke|waking|got up|gets up|get up|getting up|is up|was up|up at|^up)\b/i, half: 'am' },
   { icon: 'brush', label: 'Brushed teeth', plan: 'Brush teeth', words: /\b(brush\w*|teeth)\b/i, half: 'am' },
   { icon: 'breakfast', label: 'Breakfast', words: /\bbreakfast\b/i, half: 'am' },
   { icon: 'lunch', label: 'Lunch', words: /\blunch\b/i },
@@ -38,5 +38,5 @@ export const ACTIVITY_WORDS: Array<{ icon: IconKey; label: string; plan?: string
   { icon: 'food', label: 'Ate', plan: 'Meal', words: /\b(ate|eat\w*|meal|food)\b/i },
 ];
 
-export const HARD_WORDS = /\b(meltdown|melt down|upset|cried|crying|cry|scream\w*|shout\w*|hit\w*|bit|angry|tantrum|hard time|hard moment|difficult|anxious|scared|panic\w*|overwhelm\w*|aggressive|threw)\b/i;
+export const HARD_WORDS = /\b(meltdown|melt down|upset|cried|crying|cry|scream\w*|shout\w*|hit\w*|bit(?:es|ten)?|angry|tantrum|hard time|hard moment|difficult|anxious|scared|panic\w*|overwhelm\w*|aggressive|threw)\b/i;
 export const CALM_WORDS = /\b(calm|happy|good mood|smil\w*|relaxed|settled|fine|well)\b/i;
