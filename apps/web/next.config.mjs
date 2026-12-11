@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs';
 
 // One version number for the whole app: the "version" in apps/mobile/app.json.
-const version = JSON.parse(readFileSync(new URL('../mobile/app.json', import.meta.url), 'utf8')).expo.version;
+let version = 'dev';
+try { version = JSON.parse(readFileSync(new URL('../mobile/app.json', import.meta.url), 'utf8')).expo.version; } catch { /* not copied in */ }
 const built = new Date().toISOString().slice(0, 10);
 
 /** @type {import('next').NextConfig} */

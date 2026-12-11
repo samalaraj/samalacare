@@ -10,6 +10,8 @@ COPY apps/mobile/modules/samala-ai/package.json apps/mobile/modules/samala-ai/
 RUN npm ci --no-audit --no-fund --ignore-scripts
 COPY packages/core packages/core
 COPY apps/web apps/web
+# The app's version number lives here.
+COPY apps/mobile/app.json apps/mobile/app.json
 RUN npm run build -w apps/web
 
 FROM caddy:2
