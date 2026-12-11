@@ -1,11 +1,14 @@
 name: Android app
 
-# Builds an Android install file (APK) that can be copied to a phone and installed.
-# Run it from the Actions tab (Run workflow), or it runs by itself on pushes to main.
-# The APK appears under the run's "Artifacts", and on a Release when you push a tag like v0.1.0.
+# Builds an Android install file (APK), then opens it on an Android emulator to check it starts.
+# Run it from the Actions tab (Run workflow), or it runs by itself on pushes and pull requests.
+# The APK appears under the run's "Artifacts" as SamalaCare-android-v<version>-build<number>,
+# and on a Release when you push a tag like v0.2.0.
+#
+# The version comes from apps/mobile/app.json ("version"); the build number is this run's number.
 #
 # Settings (repository Settings > Secrets and variables > Actions > Variables):
-#   SERVER_URL  the address of your SamalaCare server, e.g. https://care.example.in
+#   SERVER_URL  the address of your SamalaCare server (default: the one in app.json)
 # Optional secrets to sign with your own key (needed later for the Play Store):
 #   ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD
 
@@ -15,7 +18,7 @@ on:
     branches: [main]
     tags: ['v*']
   pull_request:
-    paths: ['apps/mobile/**', 'packages/core/**', '.github/workflows/android.yml']
+    paths: ['apps/mobile/**', 'packages/core/**', '.github/workflows/android.yml', '.github/scripts/**']
 
 permissions:
   contents: write
@@ -27,6 +30,8 @@ jobs:
     env:
       EXPO_PUBLIC_SERVER_URL: ${{ vars.SERVER_URL }}
       HAS_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+    outputs:
+      name: ${{ steps.version.outputs.name }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -39,6 +44,14 @@ jobs:
           java-version: 17
       - uses: gradle/actions/setup-gradle@v4
       - run: npm ci --no-audit --no-fund
+      - name: Version and build number
+        id: version
+        working-directory: apps/mobile
+        run: |
+          node scripts/set-android-build.js "${GITHUB_RUN_NUMBER}"
+          VERSION=$(node -p "require('./app.json').expo.version")
+          echo "name=SamalaCare-android-v${VERSION}-build${GITHUB_RUN_NUMBER}" >> "$GITHUB_OUTPUT"
+          echo "EXPO_PUBLIC_BUILD_NUMBER=${GITHUB_RUN_NUMBER}" >> "$GITHUB_ENV"
       - name: Make the Android project
         working-directory: apps/mobile
         run: npx expo prebuild --platform android --no-install --clean
@@ -58,33 +71,66 @@ jobs:
           node ../scripts/use-release-key.js
       - name: Build the APK
         working-directory: apps/mobile/android
-        run: ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a,armeabi-v7a
+        # x86_64 is included so the emulator check below can run the same file.
+        run: ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a,armeabi-v7a,x86_64
       - name: Check the small AI part is inside the app
-        continue-on-error: true
-        shell: bash
         run: |
-          set +e
-          APK=apps/mobile/android/app/build/outputs/apk/release/app-release.apk
-          LIST=$(find apps/mobile/android node_modules/expo/android -name 'ExpoModulesPackageList.kt' 2>/dev/null | head -1)
-          echo "::notice title=Module list::$LIST: $(grep -a -o '[A-Za-z.]*Module::class' "$LIST" | sort -u | tr '\n' ' ' | cut -c1-900)"
-          echo "::notice title=Autolinking sees::$(cd apps/mobile/android && node ../../../node_modules/expo-modules-autolinking/bin/expo-modules-autolinking.js resolve --json --platform android 2>&1 | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{console.log(JSON.parse(s).modules.map(m=>m.packageName).join(" "))}catch(e){console.log(s.slice(0,600))}})')"
-          echo "::notice title=Link::$(ls -la node_modules/samala-ai 2>&1 | head -2 | tr '\n' ' ')"
-          echo "::notice title=Native libraries::$(unzip -l $APK | grep -o 'lib/arm64-v8a/[^ ]*' | tr '\n' ' ' | cut -c1-900)"
-          DEXDUMP=$(ls $ANDROID_HOME/build-tools/*/dexdump | tail -1)
-          mkdir -p /tmp/apk && unzip -o -q $APK 'classes*.dex' -d /tmp/apk
-          FOUND=$(for d in /tmp/apk/classes*.dex; do $DEXDUMP $d 2>/dev/null | grep -a -o "Lcom/samalacare/ai/[A-Za-z]*;\|Lcom/google/ai/edge/litertlm/Engine;" ; done | sort -u | tr '\n' ' ')
-          echo "::notice title=AI classes in app::dexdump=$DEXDUMP found=$FOUND"
+          LIST=$(find node_modules/expo/android apps/mobile/android -name 'ExpoModulesPackageList.kt' | head -1)
+          grep -q 'com.samalacare.ai.SamalaAiModule' "$LIST" || { echo "::error title=Small AI missing::The small AI module is not linked into the app"; exit 1; }
+          echo "::notice title=Small AI::The small AI module is linked into the app."
       - name: Name the file
         run: |
           mkdir -p dist
-          cp apps/mobile/android/app/build/outputs/apk/release/app-release.apk "dist/SamalaCare-${GITHUB_REF_NAME//\//-}-${GITHUB_RUN_NUMBER}.apk"
+          cp apps/mobile/android/app/build/outputs/apk/release/app-release.apk "dist/${{ steps.version.outputs.name }}.apk"
           ls -la dist
       - uses: actions/upload-artifact@v4
         with:
-          name: SamalaCare-android
+          name: ${{ steps.version.outputs.name }}
           path: dist/*.apk
-      - name: Attach to the release
-        if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v2
+
+  launch-test:
+    # Opens the app on an Android emulator and checks it stays open.
+    needs: apk
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ needs.apk.outputs.name }}
+          path: dist
+      - name: Allow the emulator to use hardware speed-up
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          ram-size: 4096M
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
+          script: bash .github/scripts/launch-test.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: launch-test-${{ needs.apk.outputs.name }}
+          path: |
+            dist/launch-screen.png
+            dist/logcat.txt
+
+  release:
+    # Attaches the tested APK to a GitHub Release when a version tag (like v0.2.0) is pushed.
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [apk, launch-test]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ needs.apk.outputs.name }}
+          path: dist
+      - uses: softprops/action-gh-release@v2
         with:
           files: dist/*.apk
