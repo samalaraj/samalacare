@@ -4,8 +4,13 @@ appId: com.samalacare.app
 - launchApp
 - extendedWaitUntil:
     visible:
-      id: "server-link"
+      id: "log-in"
     timeout: 90000
+- scrollUntilVisible:
+    element:
+      id: "server-link"
+    direction: DOWN
+    timeout: 20000
 - tapOn:
     id: "server-link"
 - tapOn:
@@ -15,6 +20,10 @@ appId: com.samalacare.app
 - hideKeyboard
 - tapOn:
     id: "server-save"
+- extendedWaitUntil:
+    visible:
+      id: "log-in"
+    timeout: 20000
 - tapOn:
     id: "log-in"
 - tapOn:
