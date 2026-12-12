@@ -28,7 +28,6 @@ appId: com.samalacare.app
     visible:
       id: "talk-done"
     timeout: 30000
-- takeScreenshot: ${OUT}/${SHOT}-saved
 - tapOn:
     id: "talk-done"
 - scrollUntilVisible:
@@ -36,4 +35,3 @@ appId: com.samalacare.app
       text: ".*${WORDS}.*"
     direction: DOWN
     timeout: 30000
-- takeScreenshot: ${OUT}/${SHOT}-home

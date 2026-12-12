@@ -51,6 +51,7 @@ function flow(file, env, label, retry = true) {
   const r = spawnSync('maestro', args, { encoding: 'utf8', timeout: 6 * 60000 });
   const log = `${r.stdout || ''}\n${r.stderr || ''}`;
   fs.writeFileSync(path.join(OUT, `${label}.log`), log);
+  if (r.status === 0) { try { fs.writeFileSync(path.join(OUT, `${label}.png`), execFileSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 64 * 1024 * 1024 })); } catch { /* ignore */ } }
   if (r.status !== 0 && retry && dismissNotResponding()) {
     console.log(`${label}: the emulator showed "isn't responding"; dismissed it and trying again`);
     return flow(file, env, label, false);

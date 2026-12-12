@@ -15,4 +15,3 @@ appId: com.samalacare.app
       text: ".*${TEXT}.*"
     direction: DOWN
     timeout: ${TIMEOUT}
-- takeScreenshot: ${OUT}/${SHOT}

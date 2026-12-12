@@ -59,4 +59,3 @@ appId: com.samalacare.app
     visible:
       id: "talk"
     timeout: 120000
-- takeScreenshot: ${OUT}/01-home-after-login

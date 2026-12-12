@@ -16,6 +16,5 @@ appId: com.samalacare.app
     visible:
       text: ".*${TEXT}.*"
     timeout: ${TIMEOUT}
-- takeScreenshot: ${OUT}/${SHOT}
 - tapOn:
     id: "tab-home"
