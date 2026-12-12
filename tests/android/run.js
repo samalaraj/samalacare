@@ -38,7 +38,7 @@ const check = (name, pass, detail = '') => {
   return !!pass;
 };
 
-const adb = (...args) => { try { return execFileSync('adb', args, { encoding: 'utf8' }).trim(); } catch (e) { return `ERR ${e.message}`; } };
+const adb = (...args) => { try { return execFileSync('adb', args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }).trim(); } catch (e) { return `ERR ${e.message}`; } };
 function dismissNotResponding() {
   if (!/isn't responding/.test(phoneText())) return false;
   adb('shell', 'am', 'broadcast', '-a', 'android.intent.action.CLOSE_SYSTEM_DIALOGS');
