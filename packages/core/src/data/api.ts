@@ -43,7 +43,8 @@ export class Api {
         headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
         body: body === undefined ? undefined : JSON.stringify(body),
       });
-    } catch {
+    } catch (e) {
+      console.warn(`SamalaCare: could not reach ${this.url(path)}: ${e instanceof Error ? e.message : String(e)}`);
       throw new ApiError("Can't reach SamalaCare right now. Check the internet and try again.", 0);
     }
     const text = await res.text();
