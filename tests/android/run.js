@@ -59,7 +59,7 @@ function flow(file, env, label, retry = true) {
     console.log(log.split('\n').slice(-25).join('\n'));
     try { fs.writeFileSync(path.join(OUT, `${label}-failed.png`), execFileSync('adb', ['exec-out', 'screencap', '-p'])); } catch { /* ignore */ }
     console.log(`Phone screen (${label}):`, phoneText());
-    const lc = adb('logcat', '-d').split('\n').filter((l) => /cleartext|ReactNativeJS|Network request|SocketTimeout|ECONN|samalacare/i.test(l));
+    const lc = adb('logcat', '-d').split('\n').filter((l) => !/Maestro|AccessibilityNode/.test(l) && /cleartext|ReactNativeJS|Network request|SocketTimeout|ECONN|could not reach|AndroidRuntime/i.test(l));
     console.log(`Phone log (${label}), last lines:\n${lc.slice(-40).join('\n')}`);
   }
   return r.status === 0;
