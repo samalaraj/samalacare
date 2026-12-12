@@ -154,7 +154,9 @@ jobs:
         run: |
           cat > deploy/.env <<ENV
           DOMAIN=:80
-          PUBLIC_URL=http://10.0.2.2
+          PUBLIC_URL=http://localhost:8080
+          HTTP_PORT=8080
+          HTTPS_PORT=8443
           DB_PASSWORD=test-$(openssl rand -hex 12)
           POWERSYNC_DB_PASSWORD=test-$(openssl rand -hex 12)
           DEMO_CODES=true
@@ -162,11 +164,10 @@ jobs:
           OPERATOR_NAME=Test operator
           CONTACT_EMAIL=privacy@example.com
           ENV
-          # The emulator reaches this machine at 10.0.2.2, so the browser uses the same address.
-          sudo ip addr add 10.0.2.2/32 dev lo
+          # The phone reaches it as localhost:8080 too (through adb reverse), like the browser.
           docker compose -f deploy/docker-compose.yml up -d --build
-          for i in $(seq 1 60); do curl -fs http://10.0.2.2/api/health && break; sleep 5; done
-          curl -fs http://10.0.2.2/api/health || { docker compose -f deploy/docker-compose.yml logs --tail 80; exit 1; }
+          for i in $(seq 1 60); do curl -fs http://localhost:8080/api/health && break; sleep 5; done
+          curl -fs http://localhost:8080/api/health || { docker compose -f deploy/docker-compose.yml logs --tail 80; exit 1; }
       - name: Install the browser (Playwright) and the phone driver (Maestro)
         run: |
           npm --prefix /tmp/pw install --no-audit --no-fund playwright
@@ -181,7 +182,7 @@ jobs:
       - uses: reactivecircus/android-emulator-runner@v2
         env:
           NODE_PATH: /tmp/pw/node_modules
-          BASE: http://10.0.2.2
+          BASE: http://localhost:8080
           MAESTRO_CLI_NO_ANALYTICS: '1'
         with:
           api-level: 34

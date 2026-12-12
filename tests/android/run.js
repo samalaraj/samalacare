@@ -12,13 +12,15 @@
 // Writes dist/android-report.md and screenshots to dist/android-shots.
 //
 // Needs: adb on PATH, maestro on PATH, Playwright (NODE_PATH), the server at BASE.
-// Run:  BASE=http://10.0.2.2 APK=dist/x.apk node tests/android/run.js
+// Run:  BASE=http://localhost:8080 APK=dist/x.apk node tests/android/run.js
+// The phone reaches the server as localhost:8080 too, through "adb reverse", so the browser and
+// the phone use the same address (and the browser treats localhost as secure, like https).
 
 const { execFileSync, spawnSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 const { chromium } = require('playwright');
-const BASE = (process.env.BASE || 'http://10.0.2.2').replace(/\/+$/, '');
+const BASE = (process.env.BASE || 'http://localhost:8080').replace(/\/+$/, '');
 process.env.BASE = BASE; // read by the family helpers below
 const fam = require('../e2e/families.js');
 
@@ -49,15 +51,26 @@ function flow(file, env, label) {
   }
   return r.status === 0;
 }
+const PORT = new URL(BASE).port || '80';
 const offline = (on) => {
-  if (on) { adb('shell', 'cmd', 'connectivity', 'airplane-mode', 'enable'); adb('shell', 'svc', 'wifi', 'disable'); adb('shell', 'svc', 'data', 'disable'); }
-  else { adb('shell', 'cmd', 'connectivity', 'airplane-mode', 'disable'); adb('shell', 'svc', 'wifi', 'enable'); adb('shell', 'svc', 'data', 'enable'); }
+  // Airplane mode tells the app it is offline; removing the adb link and blocking the port in the
+  // phone's firewall cuts the road to the server, including connections already open.
+  if (on) {
+    adb('shell', 'cmd', 'connectivity', 'airplane-mode', 'enable');
+    adb('reverse', '--remove', `tcp:${PORT}`);
+    adb('shell', 'iptables', '-I', 'OUTPUT', '-p', 'tcp', '--dport', PORT, '-j', 'REJECT', '--reject-with', 'tcp-reset');
+  } else {
+    adb('shell', 'iptables', '-D', 'OUTPUT', '-p', 'tcp', '--dport', PORT, '-j', 'REJECT', '--reject-with', 'tcp-reset');
+    adb('reverse', `tcp:${PORT}`, `tcp:${PORT}`);
+    adb('shell', 'cmd', 'connectivity', 'airplane-mode', 'disable');
+  }
 };
-const canReachServer = () => !adb('shell', 'ping', '-c', '1', '-W', '3', BASE.replace(/^https?:\/\//, '').split(/[:/]/)[0]).startsWith('ERR');
+const canReachServer = () => /open/.test(adb('shell', `nc -z -w 3 127.0.0.1 ${PORT} && echo open || echo closed`));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+let browser;
 async function main() {
-  const browser = await chromium.launch();
+  browser = await chromium.launch();
   fam.setBrowser(browser);
 
   // ---- 1. Family in the browser ----
@@ -73,6 +86,9 @@ async function main() {
 
   // ---- 2. Install and log in on the phone ----
   console.log('Installing', APK);
+  adb('root'); adb('wait-for-device');
+  adb('reverse', `tcp:${PORT}`, `tcp:${PORT}`);
+  check('phone can reach the test server', canReachServer());
   check('APK installs on Android 14', !adb('install', '-r', APK).startsWith('ERR'));
   for (const perm of ['POST_NOTIFICATIONS', 'RECORD_AUDIO', 'ACCESS_FINE_LOCATION', 'ACCESS_COARSE_LOCATION']) adb('shell', 'pm', 'grant', PKG, `android.permission.${perm}`);
   if (!check('Dad logs in on the phone with his number and PIN', flow('login.yaml', { SERVER: BASE, PHONE: DAD, PIN: '1357' }, '01-login'))) throw new Error('could not log in on the phone');
@@ -109,9 +125,14 @@ async function main() {
   check("Dad's phone shows Mum's note", flow('sees.yaml', { TEXT: mums, TIMEOUT: 90000, SHOT: '11-mums-note' }, '11-mums-note'));
 
   await browser.close();
+  browser = undefined;
 }
 
-main().catch((e) => { check('test run finished', false, e.message.split('\n')[0]); }).finally(() => {
+main().catch(async (e) => {
+  console.error(e);
+  try { let i = 0; for (const ctx of browser.contexts()) for (const pg of ctx.pages()) await pg.screenshot({ path: path.join(OUT, `browser-stopped-${i++}.png`), fullPage: true }); } catch { /* ignore */ }
+  check('test run finished', false, e.message.split('\n')[0]);
+}).finally(() => {
   try { fs.writeFileSync(path.join(OUT, 'logcat.txt'), execFileSync('adb', ['logcat', '-d'], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })); } catch { /* ignore */ }
   const passed = results.filter((r) => r.pass).length;
   const md = [`# Android phone test`, '', `${passed} of ${results.length} checks passed.`, '', '| Result | Check |', '|---|---|',
