@@ -35,7 +35,7 @@ public static class HelpEndpoints
     }
 
     /// <summary>The visitor's address: the right-most public address in X-Forwarded-For (added by our own proxies).</summary>
-    private static string ClientIp(HttpContext ctx)
+    internal static string ClientIp(HttpContext ctx)
     {
         var chain = string.Join(",", ctx.Request.Headers["X-Forwarded-For"].ToArray())
             .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
@@ -63,7 +63,7 @@ public static class HelpEndpoints
             await using var c = await db.OpenAsync();
             var role = await c.ExecuteScalarAsync<string?>(
                 "SELECT role FROM membership WHERE circle_id=@circleId AND person_id=@personId AND status='active'", new { circleId, personId });
-            if (role is not ("owner" or "family")) return Results.Forbid();
+            if (role is not ("owner" or "family")) return Http.Denied();
             var token = req.Action == "stop" ? null : NewToken();
             await c.ExecuteAsync(@"
                 INSERT INTO help_card(id, circle_id, link_token, updated_by) VALUES (@circleId, @circleId, @token, @personId)

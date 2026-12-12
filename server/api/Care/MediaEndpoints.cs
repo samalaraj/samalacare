@@ -26,7 +26,7 @@ public static class MediaEndpoints
             await using var c = await db.OpenAsync();
             var role = await c.ExecuteScalarAsync<string?>(
                 "SELECT role FROM membership WHERE circle_id=@circleId AND person_id=@personId AND status='active'", new { circleId, personId });
-            if (role is not ("owner" or "family")) return Results.Forbid();
+            if (role is not ("owner" or "family")) return Http.Denied();
             if (!request.HasFormContentType) return Results.BadRequest(new { error = "Please choose a photo, video or music file." });
             var form = await request.ReadFormAsync();
             var file = form.Files.GetFile("file");
@@ -61,10 +61,10 @@ public static class MediaEndpoints
             if (m is null || m.Value.Removed == 1) return Results.NotFound();
             var member = await c.QueryFirstOrDefaultAsync<(string Role, int OnShift)?>(
                 "SELECT role, on_shift FROM membership WHERE circle_id=@CircleId AND person_id=@personId AND status='active'", new { m.Value.CircleId, personId });
-            if (member is null) return Results.Forbid();
+            if (member is null) return Http.Denied();
             var (role, onShift) = member.Value;
             var allowed = role is "owner" or "family" || (m.Value.ForRam == 1 && (role == "ram" || (role == "caregiver" && onShift == 1)));
-            if (!allowed) return Results.Forbid();
+            if (!allowed) return Http.Denied();
             var path = Path.Combine(Root(config), m.Value.CircleId, id);
             if (!File.Exists(path)) return Results.NotFound();
             return Results.File(path, m.Value.ContentType, enableRangeProcessing: true);

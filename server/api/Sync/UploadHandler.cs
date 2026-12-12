@@ -80,6 +80,14 @@ public class UploadHandler(Db db, AlertService alerts, SmsSender sms, IOptions<S
                 log.LogWarning("Skipped {Op} {Type}/{Id}: {Message}", op.Op, op.Type, op.Id, e.MessageText);
                 await Reject(c, me, op, e.MessageText);
             }
+            catch (Exception e) when (e is FormatException or InvalidOperationException or OverflowException or KeyNotFoundException or ArgumentException or JsonException or NullReferenceException)
+            {
+                // A change the server cannot read (for example text where a number belongs). Skip it
+                // and keep a copy, so one bad change can never block the rest of that phone's queue.
+                skipped++;
+                log.LogWarning(e, "Skipped {Op} {Type}/{Id}: could not read it", op.Op, op.Type, op.Id);
+                await Reject(c, me, op, "could not read: " + e.Message);
+            }
         }
         return skipped;
     }
@@ -101,7 +109,13 @@ public class UploadHandler(Db db, AlertService alerts, SmsSender sms, IOptions<S
         if (RealColumns.Contains(column))
             return v.ValueKind == JsonValueKind.Number ? v.GetDouble() : double.TryParse(v.ToString(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var dbl) ? dbl : 0d;
         if (IntColumns.Contains(column))
-            return v.ValueKind == JsonValueKind.Number ? v.GetInt64() : long.TryParse(v.ToString(), out var n) ? n : (v.ValueKind == JsonValueKind.True ? 1 : 0);
+        {
+            // Whole numbers; a decimal (such as a 200.7 m radius) is rounded rather than refused.
+            if (v.ValueKind == JsonValueKind.Number) return v.TryGetInt64(out var whole) ? whole : (long)Math.Round(v.GetDouble());
+            if (long.TryParse(v.ToString(), out var n)) return n;
+            if (double.TryParse(v.ToString(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var dd)) return (long)Math.Round(dd);
+            return v.ValueKind == JsonValueKind.True ? 1L : 0L;
+        }
         if (TimeColumns.Contains(column))
             return DateTimeOffset.TryParse(v.ToString(), out var t) ? t.ToUniversalTime() : DateTimeOffset.UtcNow;
         return v.ValueKind == JsonValueKind.String ? v.GetString() : v.GetRawText();

@@ -180,7 +180,7 @@ public static class AuthEndpoints
             await using var c = await db.OpenAsync();
             var role = await c.ExecuteScalarAsync<string?>(
                 "SELECT role FROM membership WHERE circle_id=@circleId AND person_id=@personId AND status='active'", new { circleId, personId });
-            if (role is not ("owner" or "family")) return Results.Forbid();
+            if (role is not ("owner" or "family")) return Http.Denied();
             var ramId = await c.ExecuteScalarAsync<string?>("SELECT ram_person_id FROM circle WHERE id=@circleId", new { circleId });
             if (ramId is null) return Results.BadRequest(new { error = "Ram's profile isn't ready yet. Try again in a moment." });
             var code = Ids.Digits(6);
@@ -191,13 +191,16 @@ public static class AuthEndpoints
         });
 
         // Ram's phone uses the code to sign in as Ram.
-        app.MapPost("/api/auth/pair", async (PairRequest req, SessionService sessions, Db db) =>
+        app.MapPost("/api/auth/pair", async (PairRequest req, HttpContext ctx, SessionService sessions, Db db) =>
         {
+            // The code is only 6 digits, so guessing is slowed down: 10 wrong codes per 15 minutes from one address.
+            var ip = SamalaCare.Api.Help.HelpEndpoints.ClientIp(ctx);
+            if (PairFails.Blocked(ip)) return Results.Json(new { error = "Too many tries. Please wait a few minutes and ask for a new code." }, statusCode: 429);
             await using var c = await db.OpenAsync();
             var ramId = await c.ExecuteScalarAsync<string?>(
                 "UPDATE pairing_code SET used_at=now() WHERE code_hash=@hash AND used_at IS NULL AND expires_at > now() RETURNING ram_person_id",
                 new { hash = Ids.Hash("pair:" + (req.Code ?? "").Trim()) });
-            if (ramId is null) return Results.BadRequest(new { error = "That code didn't work. Ask Dad or Mum for a new one." });
+            if (ramId is null) { PairFails.Add(ip); return Results.BadRequest(new { error = "That code didn't work. Ask Dad or Mum for a new one." }); }
             var token = await sessions.CreateAsync(ramId, req.DeviceLabel ?? "Ram's phone");
             return Results.Ok(new { session_token = token, is_new = false, person = await MeAsync(db, ramId) });
         });
@@ -215,5 +218,23 @@ public static class AuthEndpoints
             "SELECT EXISTS(SELECT 1 FROM membership WHERE person_id=@personId AND status='active')", new { personId });
         var hasPin = await c.ExecuteScalarAsync<bool>("SELECT EXISTS(SELECT 1 FROM person_pin WHERE person_id=@personId)", new { personId });
         return new { id = p.Id, person_code = p.PersonCode, display_name = p.DisplayName, kind = p.Kind, backup_email = p.BackupEmail, sign_in_methods = methods, has_circle = hasCircle, has_pin = hasPin };
+    }
+}
+
+/// <summary>Counts wrong pairing codes per address, so a 6-digit code cannot be guessed by trying them all.</summary>
+internal static class PairFails
+{
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, (DateTime Start, int Count)> Seen = new();
+    private const int Max = 10;
+    private static readonly TimeSpan Window = TimeSpan.FromMinutes(15);
+
+    public static bool Blocked(string ip) =>
+        Seen.TryGetValue(ip, out var v) && DateTime.UtcNow - v.Start <= Window && v.Count >= Max;
+
+    public static void Add(string ip)
+    {
+        var now = DateTime.UtcNow;
+        Seen.AddOrUpdate(ip, _ => (now, 1), (_, old) => now - old.Start > Window ? (now, 1) : (old.Start, old.Count + 1));
+        if (Seen.Count > 50_000) Seen.Clear();
     }
 }
