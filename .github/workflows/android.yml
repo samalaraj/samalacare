@@ -164,10 +164,12 @@ jobs:
           OPERATOR_NAME=Test operator
           CONTACT_EMAIL=privacy@example.com
           ENV
-          # The phone reaches it as localhost:8080 too (through adb reverse), like the browser.
-          docker compose -f deploy/docker-compose.yml up -d --build
+          # The browser uses localhost:8080 and the phone 10.0.2.2:8080, so the sync address is
+          # given relative to whichever address the app used.
+          printf 'services:\n  api:\n    environment:\n      App__PowerSyncUrl: \"/\"\n' > deploy/docker-compose.test.yml
+          docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.test.yml up -d --build
           for i in $(seq 1 60); do curl -fs http://localhost:8080/api/health && break; sleep 5; done
-          curl -fs http://localhost:8080/api/health || { docker compose -f deploy/docker-compose.yml logs --tail 80; exit 1; }
+          curl -fs http://localhost:8080/api/health || { docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.test.yml logs --tail 80; exit 1; }
       - name: Install the browser (Playwright) and the phone driver (Maestro)
         run: |
           npm --prefix /tmp/pw install --no-audit --no-fund playwright
@@ -195,7 +197,7 @@ jobs:
           script: node tests/android/run.js
       - name: Server logs (if something failed)
         if: failure()
-        run: docker compose -f deploy/docker-compose.yml logs --tail 150 api powersync
+        run: docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.test.yml logs --tail 150 api powersync
       - uses: actions/upload-artifact@v4
         if: always()
         with:

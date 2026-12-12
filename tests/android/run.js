@@ -13,8 +13,8 @@
 //
 // Needs: adb on PATH, maestro on PATH, Playwright (NODE_PATH), the server at BASE.
 // Run:  BASE=http://localhost:8080 APK=dist/x.apk node tests/android/run.js
-// The phone reaches the server as localhost:8080 too, through "adb reverse", so the browser and
-// the phone use the same address (and the browser treats localhost as secure, like https).
+// The browser uses localhost (which it treats as secure, like https); the phone uses 10.0.2.2, the
+// emulator's address for this machine. The server gives a relative sync address so both work.
 
 const { execFileSync, spawnSync } = require('child_process');
 const fs = require('fs');
@@ -53,21 +53,21 @@ function flow(file, env, label) {
   return r.status === 0;
 }
 const PORT = new URL(BASE).port || '80';
+// The emulator reaches this machine at 10.0.2.2 (the browser uses localhost).
+const PHONE_SERVER = process.env.PHONE_SERVER || BASE.replace('localhost', '10.0.2.2');
 const offline = (on) => {
-  // Airplane mode tells the app it is offline; removing the adb link and blocking the port in the
-  // phone's firewall cuts the road to the server, including connections already open.
+  // Airplane mode tells the app it is offline; blocking the port in the phone's firewall cuts the
+  // road to the server, including connections already open.
   if (on) {
     adb('shell', 'cmd', 'connectivity', 'airplane-mode', 'enable');
-    adb('reverse', '--remove', `tcp:${PORT}`);
     adb('shell', 'iptables', '-I', 'OUTPUT', '-p', 'tcp', '--dport', PORT, '-j', 'REJECT', '--reject-with', 'tcp-reset');
   } else {
     adb('shell', 'iptables', '-D', 'OUTPUT', '-p', 'tcp', '--dport', PORT, '-j', 'REJECT', '--reject-with', 'tcp-reset');
-    adb('reverse', `tcp:${PORT}`, `tcp:${PORT}`);
     adb('shell', 'cmd', 'connectivity', 'airplane-mode', 'disable');
   }
 };
 const canReachServer = () => {
-  const out = adb('shell', `(echo 'GET /api/health HTTP/1.0'; echo) | nc -w 3 127.0.0.1 ${PORT} 2>&1 | head -1`);
+  const out = adb('shell', `(echo 'GET /api/health HTTP/1.0'; echo) | nc -w 3 10.0.2.2 ${PORT} 2>&1 | head -1`);
   console.log('server from the phone:', out);
   return /HTTP\/1\.\d 200/.test(out);
 };
@@ -95,6 +95,10 @@ async function main() {
   if (where === 'onboarding') await fam.onboard(dad, { n: 7, child: 'Ram', age: 20, parent: 'Dad' });
   else console.log(await browserText(dad));
   await fam.addMember(dad, 'family', 'Mum', MUM);
+  // Keep Dad's browser open until the invite for Mum has reached the server.
+  await dad.t('tab-more').click();
+  const sent = await dad.t('sync-outbox').getByText('Everything from this phone has been sent').waitFor({ timeout: 90000 }).then(() => true, () => false);
+  if (!sent) console.log('Dad: invite not sent yet;', await browserText(dad));
   await dad.ctx.close();
   const mum = await fam.person('Mum (browser)');
   const mumWhere = await fam.signUp(mum, MUM);
@@ -103,12 +107,10 @@ async function main() {
   // ---- 2. Install and log in on the phone ----
   console.log('Installing', APK);
   adb('root'); adb('wait-for-device');
-  adb('reverse', `tcp:${PORT}`, `tcp:${PORT}`);
-  console.log('adb reverse:', adb('reverse', '--list'));
   check('phone can reach the test server', canReachServer());
   check('APK installs on Android 14', !adb('install', '-r', APK).startsWith('ERR'));
   for (const perm of ['POST_NOTIFICATIONS', 'RECORD_AUDIO', 'ACCESS_FINE_LOCATION', 'ACCESS_COARSE_LOCATION']) adb('shell', 'pm', 'grant', PKG, `android.permission.${perm}`);
-  if (!check('Dad logs in on the phone with his number and PIN', flow('login.yaml', { SERVER: BASE, PHONE: DAD, PIN: '1357' }, '01-login'))) throw new Error('could not log in on the phone');
+  if (!check('Dad logs in on the phone with his number and PIN', flow('login.yaml', { SERVER: PHONE_SERVER, PHONE: DAD, PIN: '1357' }, '01-login'))) throw new Error('could not log in on the phone');
 
   // ---- 3. Online note ----
   const online = `Online note ${RUN} ate well`;
