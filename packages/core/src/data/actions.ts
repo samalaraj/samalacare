@@ -49,9 +49,10 @@ export async function completeRoutine(
   item: { id: string; label: string | null; earns_star: number | null },
   at?: string,
   alreadyDone = false,
+  data?: unknown,
 ) {
   if (alreadyDone) return false;
-  const doneId = await addEvent(db, who, { kind: 'routine_done', at, text: item.label, refId: item.id, ramVisible: true });
+  const doneId = await addEvent(db, who, { kind: 'routine_done', at, text: item.label, refId: item.id, ramVisible: true, data });
   if ((item.earns_star ?? 1) === 1) {
     await addEvent(db, who, { kind: 'star', at, text: item.label, refId: doneId, ramVisible: true });
     return true;

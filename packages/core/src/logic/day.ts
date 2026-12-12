@@ -130,3 +130,37 @@ export function clock(iso: string | null | undefined) {
   const h = d.getHours();
   return `${h % 12 === 0 ? 12 : h % 12}:${String(d.getMinutes()).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`;
 }
+
+/** One thing noted today: what someone said (in their own words) and what it was sorted into. */
+export interface NoteBlock { id: string; at: string; by: string | null; words: string | null; items: Ev[] }
+
+const NOTE_KINDS = new Set(['log', 'note', 'hard_moment', 'ram_says', 'routine_done', 'sos_open', 'sos_close', 'ram_help', 'shift_summary', 'session', 'fence_exit', 'reward_given', 'calm_open']);
+
+/**
+ * Today's notes for the home screen, newest first. A Talk save stores the person's words (a "said"
+ * entry) plus the entries it was sorted into; those are shown together as one block.
+ */
+export function todaysNotes(events: Ev[], now: Date = new Date()): NoteBlock[] {
+  const today = events.filter((e) => isToday(e.at, now));
+  const used = new Set<string>();
+  const blocks: NoteBlock[] = [];
+  for (const s of today.filter((e) => e.kind === 'said')) {
+    const words = (s.text ?? '').trim();
+    const items = today.filter((e) => {
+      if (e.kind === 'said' || used.has(e.id) || e.by_person_id !== s.by_person_id) return false;
+      const d = parseJson<{ talk?: string; said?: string }>(e.data, {});
+      // New entries point to the words by id; older ones carried a copy of the words.
+      return d.talk ? d.talk === s.id : words !== '' && (d.said ?? '').trim() === words;
+    });
+    items.forEach((e) => used.add(e.id));
+    used.add(s.id);
+    blocks.push({ id: s.id, at: s.at!, by: s.by_name, words, items: items.sort((a, b) => ms(a.at) - ms(b.at)) });
+  }
+  for (const e of today) {
+    if (used.has(e.id) || !NOTE_KINDS.has(e.kind ?? '')) continue;
+    blocks.push({ id: e.id, at: e.at!, by: e.by_name, words: null, items: [e] });
+  }
+  return blocks.sort((a, b) => ms(b.at) - ms(a.at));
+}
+
+const ms = (iso: string | null | undefined) => (iso ? new Date(iso).getTime() || 0 : 0);

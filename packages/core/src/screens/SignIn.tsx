@@ -118,7 +118,7 @@ export function SignIn() {
   const digits = (t: string) => t.replace(/\D/g, '').slice(0, 6);
   const pinStyle = useMemo(() => ({ fontSize: 28, letterSpacing: 10, textAlign: 'center' as const }), []);
   const serverLink = services.canChangeServer ? (
-    <Button variant="ghost" label={`Server: ${serverUrl.replace(/^https?:\/\//, '')} · Change`} onPress={() => setStep('server')} />
+    <Button testID="server-link" variant="ghost" label={`Server: ${serverUrl.replace(/^https?:\/\//, '')} · Change`} onPress={() => setStep('server')} />
   ) : null;
 
   if (step === null) return <Screen><Gap h={80} /></Screen>;
@@ -232,9 +232,9 @@ export function SignIn() {
         <>
           <T title>Server address</T>
           <T mut>Your helpers give you this address. It looks like https://care.example.in</T>
-          <Field label="Address" value={server} onChangeText={setServer} autoCapitalize="none" keyboardType="url" />
+          <Field testID="server-address" label="Address" value={server} onChangeText={setServer} autoCapitalize="none" keyboardType="url" />
           {error ? <Notice tone="warn">{error}</Notice> : null}
-          <Button label="Save" busy={busy} onPress={() => run(async () => {
+          <Button testID="server-save" label="Save" busy={busy} onPress={() => run(async () => {
             await setServerUrl(server);
             setStep('welcome');
           })} />

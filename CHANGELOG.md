@@ -4,6 +4,25 @@ Each Android build is named `SamalaCare-android-v<version>-build<number>.apk`. T
 build number are also shown in the app: at the bottom of the log-in screen, and under **More**.
 The browser version shows its version and the date and time it was built, in the same places.
 
+## 0.6.1 (12 December 2026): notes you can find, and a 5-family test
+
+- **Today's notes on the home screen.** Every note you add with "Tell me about Ram's day" now shows
+  straight away on the home screen under **Today's notes**, with the time and who added it. Before,
+  the home screen showed only the latest status line, so a new note often seemed to disappear (it
+  was only under Ram → Timeline).
+- **"Waiting to send".** A note made with no internet shows "waiting to send" next to it until it
+  has reached the server. **More → Sync** now also says how many changes on this phone are still
+  waiting, or "Everything from this phone has been sent". Before, it only said whether this phone
+  had received the latest changes, which read as "synced" even when your own notes had not gone yet.
+- **Privacy fix.** Routine items ticked off from a note no longer carry a copy of the parent's own
+  words to Ram's phone or the caregiver.
+- **Adding a family member straight after setup.** It no longer fails silently while the circle is
+  still getting ready; it says so and works a moment later.
+- **Tested with 5 families.** A repeatable test (tests/e2e/families.js) sets up 5 families, each
+  with 2 or 3 family members, the person being cared for and in two families a caregiver, and checks
+  notes online and offline, who sees what, and that no family ever receives another family's data.
+  A new phone test on GitHub's Android emulator checks the same on the real app (phone-test).
+
 ## 0.6.0 (11 December 2026): phase 4, ready for the pilot
 
 - **Calm plan changed on two phones with no internet.** Before, the last phone to reconnect quietly

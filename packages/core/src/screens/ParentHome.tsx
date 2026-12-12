@@ -4,7 +4,7 @@ import { useQuery } from '@powersync/react';
 import { useApp, useCircle, usePending } from '../app/AppContext';
 import { Button, Card, Gap, Label, Row, Screen, T } from '../ui/kit';
 import { colors } from '../theme';
-import { ago, clock, Ev, isToday, needsYou, nowAndNext, openSos, parseJson, RoutineItem, startOfToday, starsToday, todayAt } from '../logic/day';
+import { ago, clock, Ev, isToday, NoteBlock, todaysNotes, needsYou, nowAndNext, openSos, parseJson, RoutineItem, startOfToday, starsToday, todayAt } from '../logic/day';
 import { iconFor } from '../logic/icons';
 import { minutesOf, showTime } from '../logic/parser';
 import { addEvent, completeRoutine } from '../data/actions';
@@ -78,6 +78,7 @@ export function ParentHome() {
     hasHelpCard: helpCard.isLoading ? undefined : helpCard.data.length > 0,
     now,
   });
+  const notes = todaysNotes(d.events, now);
   const waiting = d.events.filter((e) => pending.has(e.id) && e.kind !== 'star').slice(0, 3);
   // Summaries and sessions from caregivers and therapists in the last two days.
   const fromCircle = d.events.filter((e) => (e.kind === 'shift_summary' || (e.kind === 'session' && e.by_role !== 'owner' && e.by_role !== 'family')) && e.at && now.getTime() - new Date(e.at).getTime() < 48 * 3600000).slice(0, 3);
@@ -134,6 +135,8 @@ export function ParentHome() {
       </Card>
 
       <Button testID="talk" big icon="🎙️" label={`Tell me about ${ram}'s day`} onPress={() => go('talk')} />
+
+      <TodaysNotes blocks={notes} pending={pending} ram={ram} onAll={() => go('timeline')} />
 
       {ramSays ? (
         <Card>
@@ -220,6 +223,32 @@ export function WeekCard({ events, ram, always }: { events: Ev[]; ram: string; a
     <Card tint={colors.okTint} testID="week-news">
       <Label>Good news this week</Label>
       {lines.map((l) => <T key={l}>{l}</T>)}
+    </Card>
+  );
+}
+
+/** Everything noted today, newest first, each with who wrote it and whether it has been sent yet. */
+function TodaysNotes({ blocks, pending, ram, onAll }: { blocks: NoteBlock[]; pending: Set<string>; ram: string; onAll: () => void }) {
+  const shown = blocks.slice(0, 6);
+  return (
+    <Card testID="todays-notes">
+      <Label>Today's notes{blocks.length ? ` · ${blocks.length}` : ''}</Label>
+      {shown.length === 0 ? <T mut>Nothing noted yet today. Tap "Tell me about {ram}'s day" to add a note.</T> : null}
+      {shown.map((b) => {
+        const waiting = pending.has(b.id) || b.items.some((e) => pending.has(e.id));
+        return (
+          <View key={b.id} testID={`note-${b.id}`} style={{ gap: 2, paddingVertical: 6, borderTopWidth: 1, borderTopColor: colors.line }}>
+            <T small mut>{clock(b.at)}{b.by ? ` · ${b.by}` : ''}{waiting ? ' · waiting to send' : ''}</T>
+            {b.words ? <T>"{b.words}"</T> : null}
+            {b.items.map((e) => (
+              <T key={e.id} small={!!b.words} style={e.kind === 'hard_moment' || e.kind === 'sos_open' ? { color: colors.sos } : undefined}>
+                {b.words ? `• ${clock(e.at)} ` : ''}{describe(e)}
+              </T>
+            ))}
+          </View>
+        );
+      })}
+      <Button testID="see-timeline" variant="ghost" label={blocks.length > shown.length ? `See all ${blocks.length}, and earlier days` : 'See earlier days'} onPress={onAll} />
     </Card>
   );
 }

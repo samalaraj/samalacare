@@ -1,0 +1,9 @@
+# Closes the app fully and opens it again, as if the phone was restarted.
+appId: com.samalacare.app
+---
+- stopApp
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "talk"
+    timeout: 90000

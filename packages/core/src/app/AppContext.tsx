@@ -160,15 +160,24 @@ export interface CircleInfo {
   me: { id: string; display_name: string | null; backup_email: string | null; backup_skipped_at: string | null; person_code: string | null } | null;
 }
 
+type MembershipRow = { id: string; circle_id: string; role: string; display_name: string; shift_start: string | null; shift_end: string | null; shift_days: string | null; on_shift: number | null };
+const lastMembership = new Map<string, { m: MembershipRow; at: number }>();
+
 export function useCircle(): CircleInfo {
   const { session } = useApp();
   const personId = session?.person.id ?? '';
   const status = useStatus();
-  const mine = useQuery<{ id: string; circle_id: string; role: string; display_name: string; shift_start: string | null; shift_end: string | null; shift_days: string | null; on_shift: number | null }>(
+  const mine = useQuery<MembershipRow>(
     "SELECT id, circle_id, role, display_name, shift_start, shift_end, shift_days, on_shift FROM membership WHERE person_id = ? AND status = 'active' ORDER BY created_at LIMIT 1",
     [personId],
   );
-  const m = mine.data[0];
+  // Right after a new circle is made, the first sync can leave the membership row missing for a
+  // moment. Keep the last one seen for this person for a few seconds, so taps and screens don't
+  // reset during that gap.
+  const fresh = mine.data[0];
+  if (fresh && personId) lastMembership.set(personId, { m: fresh, at: Date.now() });
+  const kept = lastMembership.get(personId);
+  const m = fresh ?? (kept && Date.now() - kept.at < 20000 ? kept.m : undefined);
   const prof = useQuery<{ name: string }>('SELECT name FROM ram_profile WHERE circle_id = ?', [m?.circle_id ?? '']);
   const me = useQuery<CircleInfo['me'] & object>('SELECT id, display_name, backup_email, backup_skipped_at, person_code FROM person WHERE id = ?', [personId]);
   const myName = me.data[0]?.display_name ?? session?.person.display_name ?? (session?.mode === 'ram' ? 'Ram' : 'You');
@@ -186,16 +195,17 @@ export function useCircle(): CircleInfo {
 }
 
 /** Ids of rows written on this device and not yet sent to the server. */
-export function usePending(): Set<string> {
+export function usePending(): Set<string> & { checked?: boolean } {
   const { db } = useApp();
-  const [ids, setIds] = useState<Set<string>>(new Set());
+  const [ids, setIds] = useState<Set<string> & { checked?: boolean }>(new Set());
   useEffect(() => {
     if (!db) return;
     let stop = false;
     const tick = async () => {
       try {
         const rows = await db.getAll<{ data: string }>('SELECT data FROM ps_crud');
-        const next = new Set<string>();
+        const next: Set<string> & { checked?: boolean } = new Set<string>();
+        next.checked = true;
         for (const r of rows) { try { next.add(JSON.parse(r.data).id); } catch { /* ignore */ } }
         if (!stop) setIds(next);
       } catch { /* table not ready yet */ }

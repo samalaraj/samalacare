@@ -59,7 +59,7 @@ function OffShift() {
     <Screen>
       <Gap h={30} />
       <T title>Hi {c.myName}</T>
-      <Card>
+      <Card testID="off-shift">
         <T large>Your shift: {shiftText(c.member)}</T>
         <T>The family's information comes to this phone 2 hours before your shift, and leaves 1 hour after it ends.</T>
         <T small mut>Open SamalaCare once with the internet before your shift. Then it works all day with no internet.</T>

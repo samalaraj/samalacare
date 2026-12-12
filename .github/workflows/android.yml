@@ -133,6 +133,75 @@ jobs:
             dist/launch-screen.png
             dist/logcat.txt
 
+  phone-test:
+    # Real-phone test: runs the whole server on this machine, sets up a family (Dad and Mum) in a
+    # browser, then drives the app on an Android emulator: notes online and offline, syncing,
+    # closing and reopening, and Mum's notes reaching Dad's phone. Report: the run's Summary
+    # page, and the "phone-test-..." artifact (report and screenshots).
+    needs: apk
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ needs.apk.outputs.name }}
+          path: dist
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Start a test server on this machine (demo codes, no real texts)
+        run: |
+          cat > deploy/.env <<ENV
+          DOMAIN=:80
+          PUBLIC_URL=http://10.0.2.2
+          DB_PASSWORD=test-$(openssl rand -hex 12)
+          POWERSYNC_DB_PASSWORD=test-$(openssl rand -hex 12)
+          DEMO_CODES=true
+          SMS_MODE=demo
+          OPERATOR_NAME=Test operator
+          CONTACT_EMAIL=privacy@example.com
+          ENV
+          # The emulator reaches this machine at 10.0.2.2, so the browser uses the same address.
+          sudo ip addr add 10.0.2.2/32 dev lo
+          docker compose -f deploy/docker-compose.yml up -d --build
+          for i in $(seq 1 60); do curl -fs http://10.0.2.2/api/health && break; sleep 5; done
+          curl -fs http://10.0.2.2/api/health || { docker compose -f deploy/docker-compose.yml logs --tail 80; exit 1; }
+      - name: Install the browser (Playwright) and the phone driver (Maestro)
+        run: |
+          npm --prefix /tmp/pw install --no-audit --no-fund playwright
+          (cd /tmp/pw && npx playwright install --with-deps chromium)
+          curl -fsSL "https://get.maestro.mobile.dev" | bash
+          echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
+      - name: Allow the emulator to use hardware speed-up
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        env:
+          NODE_PATH: /tmp/pw/node_modules
+          BASE: http://10.0.2.2
+          MAESTRO_CLI_NO_ANALYTICS: '1'
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          ram-size: 4096M
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
+          script: node tests/android/run.js
+      - name: Server logs (if something failed)
+        if: failure()
+        run: docker compose -f deploy/docker-compose.yml logs --tail 150 api powersync
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: phone-test-${{ needs.apk.outputs.name }}
+          path: |
+            dist/android-report.md
+            dist/android-shots
+
   release:
     # Attaches the tested APK to a GitHub Release when a version tag (like v0.2.0) is pushed.
     if: startsWith(github.ref, 'refs/tags/v')

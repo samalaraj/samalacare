@@ -9,7 +9,7 @@ import { doneToday, Ev, localMinutes, RoutineItem, todayAt } from '../logic/day'
 import { iconFor } from '../logic/icons';
 import { EntryKind, ParsedEntry, showTime } from '../logic/parser';
 import { interpretTalk } from '../logic/interpret';
-import { addEvent, completeRoutine } from '../data/actions';
+import { addEvent, completeRoutine, uuid } from '../data/actions';
 import { useCircleData } from './ParentHome';
 
 /** Voice logging: say it, see what was heard, save. Works offline. */
@@ -65,12 +65,16 @@ export function Talk() {
     const done = doneToday(await db.getAll<Ev>('SELECT * FROM event WHERE circle_id = ? AND kind = ?', [c.circleId, 'routine_done']));
     const starsFor: string[] = [];
     let hard = false;
+    // Entries point to the person's own words by id. The words themselves are never copied into
+    // entries that Ram's phone or a caregiver can receive.
+    const talkId = uuid();
+    const link = { talk: talkId, source: by };
     for (const e of entries) {
       const at = todayAt(e.minutes);
       if (e.kind === 'routine_done' && e.routineItemId) {
         const item = routine.find((r) => r.id === e.routineItemId);
         if (item) {
-          const gotStar = await completeRoutine(db, c.actor, item, at, done.has(item.id));
+          const gotStar = await completeRoutine(db, c.actor, item, at, done.has(item.id), link);
           done.add(item.id);
           if (gotStar) starsFor.push(item.label ?? '');
           continue;
@@ -81,17 +85,18 @@ export function Talk() {
         kind: e.kind === 'routine_done' ? 'log' : e.kind,
         at,
         text: e.kind === 'ram_says' ? e.text : e.label,
-        data: { said, source: by },
+        data: link,
         ramVisible: e.kind === 'ram_says',
       });
     }
     // Keep the person's own words too, for the family's timeline (never shown on Ram's screen).
-    if (said.trim()) await addEvent(db, c.actor, { kind: 'said', at: new Date().toISOString(), text: said.trim(), data: { source: by }, ramVisible: false });
+    if (said.trim()) await addEvent(db, c.actor, { id: talkId, kind: 'said', at: new Date().toISOString(), text: said.trim(), data: { source: by }, ramVisible: false });
     setSaved({ said: said.trim(), items: entries });
     // Something useful or kind comes back straight away, even offline.
     const parts: string[] = [];
     if (starsFor.length) parts.push(`${ram} got ${starsFor.length === 1 ? 'a star' : `${starsFor.length} stars`} for ${starsFor.join(', ')}. ⭐`);
     else parts.push(`Saved to ${ram}'s day.`);
+    parts.push(`You'll see it under "Today's notes" on the home screen.`);
     if (hard) parts.push(`That sounds like a hard moment. Thank you for writing it down. It helps the family see what works.`);
     if (!status.connected) parts.push('No internet right now. It will send by itself when you are back online.');
     setResult(parts.join('\n\n'));

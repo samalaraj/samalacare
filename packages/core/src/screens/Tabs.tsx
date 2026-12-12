@@ -179,15 +179,20 @@ export function AddFamily() {
   const valid = name.trim() && mobile.replace(/\D/g, '').length >= 10;
   const roleWord = role === 'family' ? 'family member' : role === 'caregiver' ? 'caregiver' : 'therapist or centre';
   const save = async () => {
-    if (!db || !c.circleId) return;
+    if (!db || !c.circleId) { setError(`Still getting ${c.ramName}'s circle ready. Please try again in a moment.`); return; }
+    setError(null);
     let extra = {};
     if (role === 'caregiver') {
       const s = findTime(shift.start); const e = findTime(shift.end);
       if (!s || !e) { setError('Please type the shift times like 9:00 am and 5:00 pm.'); return; }
       extra = { shift_start: hm(s.minutes), shift_end: hm(e.minutes), shift_days: shift.days.join(',') };
     }
-    await addPerson(db, c.circleId, { name: name.trim(), relation: role === 'family' ? relation : role === 'caregiver' ? 'caregiver' : relation, mobile: mobile.trim(), role, ...extra });
-    setSaved(true);
+    try {
+      await addPerson(db, c.circleId, { name: name.trim(), relation: role === 'family' ? relation : role === 'caregiver' ? 'caregiver' : relation, mobile: mobile.trim(), role, ...extra });
+      setSaved(true);
+    } catch (e) {
+      setError(`Could not add ${name.trim()}: ${e instanceof Error ? e.message : 'please try again'}.`);
+    }
   };
   return (
     <Screen>
@@ -304,6 +309,7 @@ export function MoreTab() {
   const { session, signOut, go, settings, setSetting, services, serverUrl } = useApp();
   const c = useCircle();
   const status = useStatus();
+  const pending = usePending();
   const methods = session?.person.sign_in_methods ?? [];
   return (
     <Screen>
@@ -341,6 +347,9 @@ export function MoreTab() {
       <Card>
         <Label>Sync</Label>
         <T>{status.connected ? 'Online' : 'Offline'} · last synced {status.lastSyncedAt ? ago(status.lastSyncedAt.toISOString()) : 'not yet'}</T>
+        <T testID="sync-outbox" bold style={{ color: pending.size ? colors.waiting : colors.ok }}>
+          {!pending.checked ? 'Checking what is waiting to send…' : pending.size ? `${pending.size} change${pending.size === 1 ? '' : 's'} on this phone waiting to send` : 'Everything from this phone has been sent'}
+        </T>
         <T small mut>Server: {serverUrl.replace(/^https?:\/\//, '')}</T>
         <T small mut>Everything on this phone keeps working with no internet. Changes send by themselves later.</T>
       </Card>

@@ -7,3 +7,6 @@ node_modules/
 bin/
 obj/
 deploy/backups/
+tests/e2e/shots/
+tests/e2e/report.json
+tests/e2e/report.md

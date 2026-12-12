@@ -1,0 +1,14 @@
+# Checks the home screen shows some text (scrolling down to find it), waiting up to TIMEOUT ms.
+appId: com.samalacare.app
+---
+- tapOn:
+    id: "tab-more"
+    optional: true
+- tapOn:
+    id: "tab-home"
+- scrollUntilVisible:
+    element:
+      text: ".*${TEXT}.*"
+    direction: DOWN
+    timeout: ${TIMEOUT}
+- takeScreenshot: ${OUT}/${SHOT}
