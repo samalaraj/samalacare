@@ -232,7 +232,7 @@ export function SignIn() {
         <>
           <T title>Server address</T>
           <T mut>Your helpers give you this address. It looks like https://care.example.in</T>
-          <Field testID="server-address" label="Address" value={server} onChangeText={setServer} autoCapitalize="none" keyboardType="url" />
+          <Field testID="server-address" label="Address" value={server} onChangeText={setServer} autoCapitalize="none" autoCorrect={false} keyboardType="url" selectTextOnFocus />
           {error ? <Notice tone="warn">{error}</Notice> : null}
           <Button testID="server-save" label="Save" busy={busy} onPress={() => run(async () => {
             await setServerUrl(server);

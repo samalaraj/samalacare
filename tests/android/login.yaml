@@ -30,7 +30,7 @@ appId: com.samalacare.app
     timeout: 20000
 - scrollUntilVisible:
     element:
-      text: ".*${SERVER_SHOWN}.*"
+      text: "Server: ${SERVER_SHOWN} · Change"
     direction: DOWN
     timeout: 10000
 - tapOn:

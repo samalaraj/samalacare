@@ -2,7 +2,7 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 import type { AbstractPowerSyncDatabase } from '@powersync/common';
 import { PowerSyncContext, useQuery, useStatus } from '@powersync/react';
 import type { PlatformServices } from '../services';
-import { Api, MePerson } from '../data/api';
+import { Api, ApiError, MePerson } from '../data/api';
 import { SamalaConnector } from '../data/connector';
 import type { Actor } from '../data/actions';
 
@@ -101,7 +101,11 @@ export function AppProvider({ services, children, loading }: { services: Platfor
   const value: Ctx = {
     services, session, api, db, serverUrl,
     async setServerUrl(url) {
-      const clean = url.trim().replace(/\/+$/, '');
+      let clean = url.trim().replace(/\/+$/, '');
+      if (clean && !/^https?:\/\//i.test(clean)) clean = `https://${clean}`;
+      let ok = false;
+      try { const u = new URL(clean); ok = (u.protocol === 'https:' || u.protocol === 'http:') && !!u.hostname; } catch { /* not an address */ }
+      if (!ok) throw new ApiError("That address doesn't look right. It should look like https://care.example.in", 0);
       setServer(clean);
       await services.storage.set(SERVER_KEY, clean);
     },
