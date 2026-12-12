@@ -28,6 +28,11 @@ appId: com.samalacare.app
     visible:
       id: "log-in"
     timeout: 20000
+- scrollUntilVisible:
+    element:
+      text: ".*${SERVER_SHOWN}.*"
+    direction: DOWN
+    timeout: 10000
 - tapOn:
     id: "log-in"
 - tapOn:

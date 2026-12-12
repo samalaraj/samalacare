@@ -59,6 +59,8 @@ function flow(file, env, label, retry = true) {
     console.log(log.split('\n').slice(-25).join('\n'));
     try { fs.writeFileSync(path.join(OUT, `${label}-failed.png`), execFileSync('adb', ['exec-out', 'screencap', '-p'])); } catch { /* ignore */ }
     console.log(`Phone screen (${label}):`, phoneText());
+    const lc = adb('logcat', '-d').split('\n').filter((l) => /cleartext|ReactNativeJS|Network request|SocketTimeout|ECONN|samalacare/i.test(l));
+    console.log(`Phone log (${label}), last lines:\n${lc.slice(-40).join('\n')}`);
   }
   return r.status === 0;
 }
@@ -122,7 +124,7 @@ async function main() {
   for (const perm of ['POST_NOTIFICATIONS', 'RECORD_AUDIO', 'ACCESS_FINE_LOCATION', 'ACCESS_COARSE_LOCATION']) adb('shell', 'pm', 'grant', PKG, `android.permission.${perm}`);
   await sleep(20000); // let a freshly started emulator settle
   dismissNotResponding();
-  if (!check('Dad logs in on the phone with his number and PIN', flow('login.yaml', { SERVER: PHONE_SERVER, PHONE: DAD, PIN: '1357' }, '01-login'))) throw new Error('could not log in on the phone');
+  if (!check('Dad logs in on the phone with his number and PIN', flow('login.yaml', { SERVER: PHONE_SERVER, SERVER_SHOWN: PHONE_SERVER.replace(/^https?:\/\//, ''), PHONE: DAD, PIN: '1357' }, '01-login'))) throw new Error('could not log in on the phone');
 
   // ---- 3. Online note ----
   const online = `Online note ${RUN} ate well`;
