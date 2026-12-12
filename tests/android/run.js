@@ -39,12 +39,22 @@ const check = (name, pass, detail = '') => {
 };
 
 const adb = (...args) => { try { return execFileSync('adb', args, { encoding: 'utf8' }).trim(); } catch (e) { return `ERR ${e.message}`; } };
-function flow(file, env, label) {
+function dismissNotResponding() {
+  if (!/isn't responding/.test(phoneText())) return false;
+  adb('shell', 'am', 'broadcast', '-a', 'android.intent.action.CLOSE_SYSTEM_DIALOGS');
+  spawnSync('maestro', ['test', path.join(__dirname, 'wait.yaml'), '--no-ansi'], { encoding: 'utf8', timeout: 60000 });
+  return true;
+}
+function flow(file, env, label, retry = true) {
   const args = ['test', path.join(__dirname, file), '--no-ansi'];
   for (const [k, v] of Object.entries({ OUT, ...env })) args.push('-e', `${k}=${v}`);
   const r = spawnSync('maestro', args, { encoding: 'utf8', timeout: 6 * 60000 });
   const log = `${r.stdout || ''}\n${r.stderr || ''}`;
   fs.writeFileSync(path.join(OUT, `${label}.log`), log);
+  if (r.status !== 0 && retry && dismissNotResponding()) {
+    console.log(`${label}: the emulator showed "isn't responding"; dismissed it and trying again`);
+    return flow(file, env, label, false);
+  }
   if (r.status !== 0) {
     console.log(log.split('\n').slice(-25).join('\n'));
     try { fs.writeFileSync(path.join(OUT, `${label}-failed.png`), execFileSync('adb', ['exec-out', 'screencap', '-p'])); } catch { /* ignore */ }
@@ -69,7 +79,7 @@ const offline = (on) => {
 const canReachServer = () => {
   const out = adb('shell', `(echo 'GET /api/health HTTP/1.0'; echo) | nc -w 3 10.0.2.2 ${PORT} 2>&1 | head -1`);
   console.log('server from the phone:', out);
-  return /HTTP\/1\.\d 200/.test(out);
+  return /HTTP\/1\.\d \d{3}/.test(out); // any answer means the road to the server is open
 };
 /** The words and ids on the phone's screen right now, for the log. */
 function phoneText() {
@@ -110,6 +120,8 @@ async function main() {
   check('phone can reach the test server', canReachServer());
   check('APK installs on Android 14', !adb('install', '-r', APK).startsWith('ERR'));
   for (const perm of ['POST_NOTIFICATIONS', 'RECORD_AUDIO', 'ACCESS_FINE_LOCATION', 'ACCESS_COARSE_LOCATION']) adb('shell', 'pm', 'grant', PKG, `android.permission.${perm}`);
+  await sleep(20000); // let a freshly started emulator settle
+  dismissNotResponding();
   if (!check('Dad logs in on the phone with his number and PIN', flow('login.yaml', { SERVER: PHONE_SERVER, PHONE: DAD, PIN: '1357' }, '01-login'))) throw new Error('could not log in on the phone');
 
   // ---- 3. Online note ----

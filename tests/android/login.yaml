@@ -1,6 +1,10 @@
 # Points the app at the test server, then logs in with a mobile number and PIN.
 appId: com.samalacare.app
 ---
+# The emulator sometimes shows "... isn't responding"; tap Wait if so.
+- tapOn:
+    text: "Wait"
+    optional: true
 - launchApp
 - extendedWaitUntil:
     visible:

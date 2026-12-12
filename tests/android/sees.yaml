@@ -1,6 +1,10 @@
 # Checks the home screen shows some text (scrolling down to find it), waiting up to TIMEOUT ms.
 appId: com.samalacare.app
 ---
+# The emulator sometimes shows "... isn't responding"; tap Wait if so.
+- tapOn:
+    text: "Wait"
+    optional: true
 - tapOn:
     id: "tab-more"
     optional: true
