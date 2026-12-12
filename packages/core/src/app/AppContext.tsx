@@ -56,6 +56,7 @@ export function AppProvider({ services, children, loading }: { services: Platfor
   const [stack, setStack] = useState<Route[]>([{ name: 'home' }]);
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
   const sessionRef = useRef<Session | null>(null);
+  const watchdog = useRef<ReturnType<typeof setInterval> | null>(null);
   sessionRef.current = session;
 
   const api = useMemo(() => new Api(session?.serverUrl ?? serverUrl, () => sessionRef.current?.token ?? null), [session?.serverUrl, serverUrl]);
@@ -66,6 +67,26 @@ export function AppProvider({ services, children, loading }: { services: Platfor
     const connector = new SamalaConnector(connectorApi, () => { /* token revoked: keep local data, show sign-in on next start */ });
     database.connect(connector).catch(() => undefined);
     setDb(database);
+    // Watchdog: after the internet comes back, a phone can keep a dead connection open for minutes
+    // while changes wait. If changes have been waiting with no progress for about 40 seconds and
+    // the server answers, start a fresh connection so they send straight away.
+    if (watchdog.current) clearInterval(watchdog.current);
+    let lastKey = '';
+    let still = 0;
+    watchdog.current = setInterval(async () => {
+      try {
+        if (database.closed) { if (watchdog.current) clearInterval(watchdog.current); return; }
+        const rows = await database.getAll<{ id: number }>('SELECT id FROM ps_crud ORDER BY id LIMIT 1');
+        const key = rows.length ? String(rows[0].id) : '';
+        still = key && key === lastKey ? still + 1 : 0;
+        lastKey = key;
+        if (still < 2) return;
+        await connectorApi.health();
+        still = 0;
+        await database.disconnect();
+        database.connect(connector).catch(() => undefined);
+      } catch { /* still offline, or closing */ }
+    }, 20000);
   }, [services]);
 
   useEffect(() => {
@@ -124,6 +145,7 @@ export function AppProvider({ services, children, loading }: { services: Platfor
     },
     async signOut() {
       try { await api.signOut(); } catch { /* offline: the server session simply expires */ }
+      if (watchdog.current) { clearInterval(watchdog.current); watchdog.current = null; }
       try { await db?.disconnectAndClear(); } catch { /* ignore */ }
       await services.storage.remove(SESSION_KEY);
       setDb(null);
