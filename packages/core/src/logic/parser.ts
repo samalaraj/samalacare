@@ -188,7 +188,11 @@ export function parseDayTalk(text: string, routine: RoutineLike[], nowMinutes: n
     lastAct = act ?? lastAct;
     // "a little bit late" is not biting.
     const hardText = clause.replace(/\b(a little bit|a bit|little bit)\b/gi, 'slightly');
-    const hard = HARD_WORDS.test(hardText) && !/\bno (meltdown|hard)/i.test(clause);
+    // "was not upset", "no meltdown", "never cried": not a hard moment.
+    const negatedHard = new RegExp(`(?:\\b(?:not|never|no|without|hardly)\\b|n['’]t\\b)\\s*(?:\\w+\\s+){0,2}?(?:${HARD_WORDS.source})`, 'i').test(hardText);
+    const hard = HARD_WORDS.test(hardText) && !negatedHard && !/\bno (meltdown|hard)/i.test(clause);
+    // "did not eat lunch", "refused breakfast": it did not happen, so no routine tick and no star.
+    const notDone = /\b(?:not|never|refused|skipped|missed|without)\b|n['’]t\b/i.test(clause);
 
     let minutes: number;
     let timeGiven = false;
@@ -219,6 +223,10 @@ export function parseDayTalk(text: string, routine: RoutineLike[], nowMinutes: n
       out.push({ kind: 'hard_moment', minutes, timeGiven, label: tidy(clause), icon: 'hard', text: clause });
       continue;
     }
+    if (act && notDone) {
+      out.push({ kind: 'log', minutes, timeGiven, label: tidy(clause), icon: act.icon, text: clause });
+      continue;
+    }
     if (act) {
       const r = routineMatch(act.icon, clause, routine);
       out.push({
@@ -245,7 +253,8 @@ export interface RoutineDraft { time_hm: string; label: string; icon: IconKey }
 
 /** "Up 6:30, brush 7, breakfast 8, car to day centre 8:30, home 4:30, dinner 8, bed 10" */
 export function parseRoutine(text: string): RoutineDraft[] {
-  const parts = text.split(/[,;\n]+|\bthen\b|\. /i).map((p) => p.trim()).filter(Boolean);
+  // "walk at 5 and sleeps at 10" is two items: split at "and" when a time follows it.
+  const parts = text.split(/[,;\n]+|\bthen\b|\. |\band\b(?=[^,;]*\d)/i).map((p) => p.trim()).filter(Boolean);
   const items: RoutineDraft[] = [];
   let last = -1;
   for (const p of parts) {
@@ -260,7 +269,11 @@ export function parseRoutine(text: string): RoutineDraft[] {
     }
     last = minutes;
     const words = tidy(p.replace(/\b\d{1,2}([:.]\d{2})?\s*(am|pm)?\b/gi, '').replace(/\b(at|by|around)\s*$/i, ''));
-    const label = act && words.split(' ').length < 2 ? act.plan ?? act.label : cap(words || act?.plan || 'Activity');
+    // Only the activity word itself ("brush", "wakes up") becomes the standard name. For school or the bus
+    // the parent's own word is kept: "school" must not turn into "Day centre", or "bus" into "Car ride".
+    const rest = act ? words.replace(new RegExp(act.words.source, 'gi'), '').replace(/\b(up|at|to|a|the)\b/gi, '').trim() : words;
+    const keepOwnWord = act?.icon === 'centre' || act?.icon === 'car';
+    const label = act && !rest && !keepOwnWord ? act.plan ?? act.label : cap(words || act?.plan || 'Activity');
     items.push({ time_hm: hm(minutes), label, icon: act?.icon ?? 'star' });
   }
   return items.sort((a, b) => minutesOf(a.time_hm) - minutesOf(b.time_hm));

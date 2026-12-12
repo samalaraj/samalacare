@@ -96,3 +96,32 @@ test('"a little bit late" is not a hard moment', () => {
   const e = parseDayTalk('He was a bit slow getting up', routine, 12 * 60);
   assert.ok(e.every((x) => x.kind !== 'hard_moment'));
 });
+
+test('the routine example from the testing guide: two items joined by "and"', () => {
+  const r = parseRoutine('He wakes up at 7, brushes, breakfast at 7.30, bus at 8.15, lunch at 1, walk at 5 and sleeps at 10.');
+  assert.deepEqual(r.map((x) => `${x.time_hm} ${x.label}`), ['07:00 Wake up', '07:30 Breakfast', '08:15 Bus', '13:00 Lunch', '17:00 Walk', '22:00 Bed']);
+});
+
+test('school and bus keep the parent\'s own word', () => {
+  const r = parseRoutine('Up 6:30, school 9, bus 8, home 4, school bus 7.45');
+  assert.ok(r.some((x) => x.label === 'School' && x.icon === 'centre'));
+  assert.ok(r.some((x) => x.label === 'Bus' && x.icon === 'car'));
+  assert.ok(r.some((x) => x.label === 'School bus'));
+  assert.ok(!r.some((x) => x.label === 'Day centre' || x.label === 'Car ride'));
+});
+
+test('"not upset" and "no meltdown" are not hard moments', () => {
+  for (const t of ['He was not upset today', 'He never cried', 'No meltdown at all', "He wasn't angry at all", 'He went without a tantrum']) {
+    assert.ok(parseDayTalk(t, routine, 12 * 60).every((x) => x.kind !== 'hard_moment'), t);
+  }
+  assert.equal(parseDayTalk('He was upset and cried at 4', routine, 18 * 60)[0].kind, 'hard_moment');
+});
+
+test('"did not eat lunch" does not tick the routine or give a star', () => {
+  const lunchRoutine = [...routine, { id: 'r6', time_hm: '13:00', label: 'Lunch', icon: 'lunch' }];
+  for (const t of ['He did not eat lunch', 'He refused lunch', "He skipped lunch today"]) {
+    const e = parseDayTalk(t, lunchRoutine, 15 * 60);
+    assert.ok(e.every((x) => x.kind !== 'routine_done'), t);
+  }
+  assert.equal(parseDayTalk('He had lunch at 1', lunchRoutine, 15 * 60)[0].kind, 'routine_done');
+});
