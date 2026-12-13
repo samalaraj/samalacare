@@ -4,6 +4,12 @@ Each Android build is named `SamalaCare-android-v<version>-build<number>.apk`. T
 build number are also shown in the app: at the bottom of the log-in screen, and under **More**.
 The browser version shows its version and the date and time it was built, in the same places.
 
+## Unreleased: test fixes (see docs/TEST_REPORT.md)
+
+- **Logging out no longer loses notes** that had not been sent yet; it sends them first, or asks.
+- **Server:** refused requests give a clear "not allowed" instead of an error; one unreadable change can't block a phone's upload queue; pairing codes can't be guessed by trying many.
+- **Reading what you say:** "bus" and "school" keep your words; "walk at 5 and sleeps at 10" gives two items; "not upset" and "did not eat lunch" are no longer logged as a hard moment or a done routine item; "Loud noise is hard" shows as "Loud noise".
+
 ## 0.6.1 (12 December 2026): notes you can find, and a 5-family test
 
 - **Today's notes on the home screen.** Every note you add with "Tell me about Ram's day" now shows
