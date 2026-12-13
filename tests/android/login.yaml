@@ -1,0 +1,44 @@
+# Points the app at the test server, then logs in with a mobile number and PIN.
+appId: com.samalacare.app
+---
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "server-link"
+    timeout: 90000
+- tapOn:
+    id: "server-link"
+- tapOn:
+    id: "server-address"
+- eraseText: 80
+- inputText: ${SERVER}
+- hideKeyboard
+- tapOn:
+    id: "server-save"
+- tapOn:
+    id: "log-in"
+- tapOn:
+    id: "signin-value"
+- eraseText: 20
+- inputText: ${PHONE}
+- hideKeyboard
+- tapOn:
+    id: "next"
+- extendedWaitUntil:
+    visible:
+      id: "pin"
+    timeout: 30000
+- tapOn:
+    id: "pin"
+- inputText: ${PIN}
+- hideKeyboard
+- tapOn:
+    id: "pin-login"
+- tapOn:
+    id: "backup-skip"
+    optional: true
+- extendedWaitUntil:
+    visible:
+      id: "talk"
+    timeout: 120000
+- takeScreenshot: ${OUT}/01-home-after-login

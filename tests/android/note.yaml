@@ -1,0 +1,35 @@
+# Adds a typed note with Talk, then checks it is on the home screen under Today's notes.
+appId: com.samalacare.app
+---
+- tapOn:
+    id: "tab-home"
+    optional: true
+- tapOn:
+    id: "talk"
+- tapOn:
+    id: "talk-type"
+- tapOn:
+    id: "talk-text"
+- inputText: ${WORDS}
+- hideKeyboard
+- tapOn:
+    id: "talk-understand"
+- extendedWaitUntil:
+    visible:
+      id: "talk-save"
+    timeout: 60000
+- tapOn:
+    id: "talk-save"
+- extendedWaitUntil:
+    visible:
+      id: "talk-done"
+    timeout: 30000
+- takeScreenshot: ${OUT}/${SHOT}-saved
+- tapOn:
+    id: "talk-done"
+- scrollUntilVisible:
+    element:
+      text: ".*${WORDS}.*"
+    direction: DOWN
+    timeout: 30000
+- takeScreenshot: ${OUT}/${SHOT}-home

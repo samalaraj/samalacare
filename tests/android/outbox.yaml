@@ -1,0 +1,17 @@
+# Opens More and waits until the Sync card's outbox line shows TEXT.
+appId: com.samalacare.app
+---
+- tapOn:
+    id: "tab-more"
+- scrollUntilVisible:
+    element:
+      id: "sync-outbox"
+    direction: DOWN
+    timeout: 20000
+- extendedWaitUntil:
+    visible:
+      text: ".*${TEXT}.*"
+    timeout: ${TIMEOUT}
+- takeScreenshot: ${OUT}/${SHOT}
+- tapOn:
+    id: "tab-home"

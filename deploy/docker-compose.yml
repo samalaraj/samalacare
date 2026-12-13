@@ -1,0 +1,127 @@
+# SamalaCare server: everything in one place.
+# Start:   docker compose up -d
+# Status:  docker compose ps
+# Logs:    docker compose logs -f api
+# All settings come from the .env file next to this one (copy .env.example to .env first).
+
+name: samalacare
+
+services:
+  # The database. Your data lives in the "pgdata" volume.
+  postgres:
+    image: postgres:17
+    restart: unless-stopped
+    command: ["postgres", "-c", "wal_level=logical", "-c", "max_wal_senders=10", "-c", "max_replication_slots=10"]
+    environment:
+      POSTGRES_USER: samalacare
+      POSTGRES_DB: samalacare
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
+      POWERSYNC_DB_PASSWORD: ${POWERSYNC_DB_PASSWORD:?Set POWERSYNC_DB_PASSWORD in .env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./postgres-init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U samalacare -d samalacare"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  # The SamalaCare middle layer (.NET): sign-in, permissions, saving changes, SMS.
+  api:
+    build:
+      context: ../server
+      dockerfile: api/Dockerfile
+    image: samalacare-api:latest
+    restart: unless-stopped
+    # Extra settings (such as SMS message texts) can be added to .env using their full names.
+    env_file: [.env]
+    depends_on:
+      postgres: { condition: service_healthy }
+    environment:
+      ConnectionStrings__Main: Host=postgres;Database=samalacare;Username=samalacare;Password=${DB_PASSWORD}
+      App__PowerSyncUrl: ${PUBLIC_URL:?Set PUBLIC_URL in .env}
+      App__PublicUrl: ${PUBLIC_URL}
+      App__DemoCodes: ${DEMO_CODES:-false}
+      # Support desk: mobile numbers or emails (comma separated) that may open /desk
+      App__DeskUsers: ${DESK_USERS:-}
+      App__Operator: ${OPERATOR_NAME:-}
+      App__ContactEmail: ${CONTACT_EMAIL:-}
+      App__AllowedOrigins: "*"
+      Sms__Mode: ${SMS_MODE:-demo}
+      Sms__Providers__0__Name: ${SMS1_NAME:-}
+      Sms__Providers__0__Url: ${SMS1_URL:-}
+      Sms__Providers__0__Method: ${SMS1_METHOD:-POST}
+      Sms__Providers__0__Body: ${SMS1_BODY:-}
+      Sms__Providers__0__ContentType: ${SMS1_CONTENT_TYPE:-application/json}
+      Sms__Providers__0__Headers: ${SMS1_HEADERS:-}
+      Sms__Providers__0__Sender: ${SMS1_SENDER:-}
+      Sms__Providers__0__OtpTemplateId: ${SMS1_OTP_TEMPLATE_ID:-}
+      Sms__Providers__0__AlertTemplateId: ${SMS1_ALERT_TEMPLATE_ID:-}
+      Sms__Providers__0__InviteTemplateId: ${SMS1_INVITE_TEMPLATE_ID:-}
+      Sms__Providers__0__SuccessContains: ${SMS1_SUCCESS_CONTAINS:-}
+      Sms__Providers__1__Name: ${SMS2_NAME:-}
+      Sms__Providers__1__Url: ${SMS2_URL:-}
+      Sms__Providers__1__Method: ${SMS2_METHOD:-POST}
+      Sms__Providers__1__Body: ${SMS2_BODY:-}
+      Sms__Providers__1__ContentType: ${SMS2_CONTENT_TYPE:-application/json}
+      Sms__Providers__1__Headers: ${SMS2_HEADERS:-}
+      Sms__Providers__1__Sender: ${SMS2_SENDER:-}
+      Sms__Providers__1__OtpTemplateId: ${SMS2_OTP_TEMPLATE_ID:-}
+      Sms__Providers__1__AlertTemplateId: ${SMS2_ALERT_TEMPLATE_ID:-}
+      Sms__Providers__1__InviteTemplateId: ${SMS2_INVITE_TEMPLATE_ID:-}
+      Sms__Providers__1__SuccessContains: ${SMS2_SUCCESS_CONTAINS:-}
+      Email__Host: ${SMTP_HOST:-}
+      Email__Port: ${SMTP_PORT:-587}
+      Email__User: ${SMTP_USER:-}
+      Email__Password: ${SMTP_PASSWORD:-}
+      Email__From: ${SMTP_FROM:-}
+      Email__Security: ${SMTP_SECURITY:-auto}
+    volumes:
+      - apikeys:/data
+
+  # PowerSync: keeps every phone and browser in step with the database.
+  powersync:
+    image: journeyapps/powersync-service:${POWERSYNC_VERSION:-latest}
+    restart: unless-stopped
+    command: ["start", "-r", "unified"]
+    depends_on:
+      postgres: { condition: service_healthy }
+      api: { condition: service_started }
+    environment:
+      POWERSYNC_CONFIG_PATH: /config/service.yaml
+      NODE_OPTIONS: --max-old-space-size=1000
+      PS_DATA_SOURCE_URI: postgresql://powersync_role:${POWERSYNC_DB_PASSWORD}@postgres:5432/samalacare
+      PS_DATA_SOURCE_SSLMODE: disable
+      PS_STORAGE_URI: postgresql://powersync_role:${POWERSYNC_DB_PASSWORD}@postgres:5432/powersync_storage
+      PS_STORAGE_SSLMODE: disable
+    volumes:
+      - ../server/powersync:/config:ro
+
+  # Caddy: the front door. Serves the browser app, passes /api to the middle layer
+  # and /powersync to PowerSync, and gets the https certificate by itself.
+  caddy:
+    build:
+      context: ..
+      dockerfile: deploy/web.Dockerfile
+    image: samalacare-web:latest
+    restart: unless-stopped
+    depends_on: [api, powersync]
+    ports:
+      # Normally 80 and 443. If another web server (such as nginx) already uses them,
+      # see "Part 5b" of docs/DEPLOYMENT_GUIDE.md.
+      - "${HTTP_PORT:-80}:80"
+      - "${HTTPS_PORT:-443}:443"
+    environment:
+      DOMAIN: ${DOMAIN:?Set DOMAIN in .env}
+      SITE_ADDRESS: ${SITE_ADDRESS:-${DOMAIN}}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./models:/srv/models:ro
+      - caddydata:/data
+      - caddyconfig:/config
+
+volumes:
+  pgdata:
+  apikeys:
+  caddydata:
+  caddyconfig:

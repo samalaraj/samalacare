@@ -1,0 +1,26 @@
+# PowerSync service settings (self-hosted). Values starting with !env come from
+# the deploy/.env file through docker compose. You normally never edit this file.
+
+telemetry:
+  disable_telemetry_sharing: true
+
+replication:
+  connections:
+    - type: postgresql
+      uri: !env PS_DATA_SOURCE_URI
+      sslmode: !env PS_DATA_SOURCE_SSLMODE
+
+storage:
+  type: postgresql
+  uri: !env PS_STORAGE_URI
+  sslmode: !env PS_STORAGE_SSLMODE
+
+port: 8080
+
+sync_config:
+  path: sync-config.yaml
+
+client_auth:
+  # The SamalaCare API publishes its public signing key here.
+  jwks_uri: http://api:8080/.well-known/jwks.json
+  audience: ["powersync"]

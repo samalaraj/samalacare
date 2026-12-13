@@ -1,0 +1,122 @@
+// SamalaCare real-phone test (Android emulator).
+//
+// Runs on GitHub's Android emulator with the full server running on the same machine.
+//   1. Sets up a family in a browser: Dad (owner, with a PIN) and Mum.
+//   2. Installs the APK, points it at the test server and logs in as Dad.
+//   3. Dad adds a note online: it must show under Today's notes, and Mum must see it.
+//   4. Turns the phone's internet off (airplane mode). Dad adds a note: it must show
+//      "waiting to send", More must say a change is waiting, and Mum must NOT have it yet.
+//   5. Internet back on: More must say everything is sent, and Mum must see the note.
+//   6. Closes and reopens the app: both notes must still be there.
+//   7. Mum adds a note in her browser: Dad's phone must show it.
+// Writes dist/android-report.md and screenshots to dist/android-shots.
+//
+// Needs: adb on PATH, maestro on PATH, Playwright (NODE_PATH), the server at BASE.
+// Run:  BASE=http://10.0.2.2 APK=dist/x.apk node tests/android/run.js
+
+const { execFileSync, spawnSync } = require('child_process');
+const fs = require('fs');
+const path = require('path');
+const { chromium } = require('playwright');
+const BASE = (process.env.BASE || 'http://10.0.2.2').replace(/\/+$/, '');
+process.env.BASE = BASE; // read by the family helpers below
+const fam = require('../e2e/families.js');
+
+const ROOT = path.resolve(__dirname, '../..');
+const APK = process.env.APK || fs.readdirSync(path.join(ROOT, 'dist')).filter((f) => f.endsWith('.apk')).map((f) => path.join(ROOT, 'dist', f))[0];
+const OUT = path.join(ROOT, 'dist', 'android-shots');
+const RUN = String(Date.now()).slice(-4);
+const PKG = 'com.samalacare.app';
+fs.mkdirSync(OUT, { recursive: true });
+
+const results = [];
+const check = (name, pass, detail = '') => {
+  results.push({ name, pass: !!pass, detail });
+  console.log(`${pass ? 'PASS' : 'FAIL'}  ${name}${detail ? ` (${detail})` : ''}`);
+  return !!pass;
+};
+
+const adb = (...args) => { try { return execFileSync('adb', args, { encoding: 'utf8' }).trim(); } catch (e) { return `ERR ${e.message}`; } };
+function flow(file, env, label) {
+  const args = ['test', path.join(__dirname, file), '--no-ansi'];
+  for (const [k, v] of Object.entries({ OUT, ...env })) args.push('-e', `${k}=${v}`);
+  const r = spawnSync('maestro', args, { encoding: 'utf8', timeout: 6 * 60000 });
+  const log = `${r.stdout || ''}\n${r.stderr || ''}`;
+  fs.writeFileSync(path.join(OUT, `${label}.log`), log);
+  if (r.status !== 0) {
+    console.log(log.split('\n').slice(-25).join('\n'));
+    try { fs.writeFileSync(path.join(OUT, `${label}-failed.png`), execFileSync('adb', ['exec-out', 'screencap', '-p'])); } catch { /* ignore */ }
+  }
+  return r.status === 0;
+}
+const offline = (on) => {
+  if (on) { adb('shell', 'cmd', 'connectivity', 'airplane-mode', 'enable'); adb('shell', 'svc', 'wifi', 'disable'); adb('shell', 'svc', 'data', 'disable'); }
+  else { adb('shell', 'cmd', 'connectivity', 'airplane-mode', 'disable'); adb('shell', 'svc', 'wifi', 'enable'); adb('shell', 'svc', 'data', 'enable'); }
+};
+const canReachServer = () => !adb('shell', 'ping', '-c', '1', '-W', '3', BASE.replace(/^https?:\/\//, '').split(/[:/]/)[0]).startsWith('ERR');
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function main() {
+  const browser = await chromium.launch();
+  fam.setBrowser(browser);
+
+  // ---- 1. Family in the browser ----
+  const DAD = `9${RUN}70100`;
+  const MUM = `9${RUN}70200`;
+  const dad = await fam.person('Dad (browser, setup only)');
+  const where = await fam.signUp(dad, DAD, '1357');
+  if (where === 'onboarding') await fam.onboard(dad, { n: 7, child: 'Ram', age: 20, parent: 'Dad' });
+  await fam.addMember(dad, 'family', 'Mum', MUM);
+  await dad.ctx.close();
+  const mum = await fam.person('Mum (browser)');
+  check('family set up in the browser: Dad owns the circle, Mum joined', (await fam.signUp(mum, MUM)) === 'home');
+
+  // ---- 2. Install and log in on the phone ----
+  console.log('Installing', APK);
+  check('APK installs on Android 14', !adb('install', '-r', APK).startsWith('ERR'));
+  for (const perm of ['POST_NOTIFICATIONS', 'RECORD_AUDIO', 'ACCESS_FINE_LOCATION', 'ACCESS_COARSE_LOCATION']) adb('shell', 'pm', 'grant', PKG, `android.permission.${perm}`);
+  if (!check('Dad logs in on the phone with his number and PIN', flow('login.yaml', { SERVER: BASE, PHONE: DAD, PIN: '1357' }, '01-login'))) throw new Error('could not log in on the phone');
+
+  // ---- 3. Online note ----
+  const online = `Online note ${RUN} ate well`;
+  check("online note shows on Dad's phone under Today's notes", flow('note.yaml', { WORDS: online, SHOT: '02-online' }, '02-online-note'));
+  check("Mum (browser) sees Dad's online note", await fam.seesNote(mum, online, 60000));
+
+  // ---- 4. Offline note ----
+  offline(true);
+  await sleep(4000);
+  check('phone is really offline (cannot reach the server)', !canReachServer());
+  const off = `Offline note ${RUN} slept late`;
+  check("offline note shows on Dad's phone", flow('note.yaml', { WORDS: off, SHOT: '03-offline' }, '03-offline-note'));
+  check('offline note is marked "waiting to send"', flow('sees.yaml', { TEXT: 'waiting to send', TIMEOUT: 15000, SHOT: '04-waiting' }, '04-waiting'));
+  check('More shows a change waiting to send', flow('outbox.yaml', { TEXT: 'waiting to send', TIMEOUT: 15000, SHOT: '05-outbox-waiting' }, '05-outbox-waiting'));
+  check("Mum does NOT have the offline note yet", !(await fam.seesNote(mum, off, 15000)));
+
+  // ---- 5. Back online ----
+  offline(false);
+  check('More says everything is sent once back online', flow('outbox.yaml', { TEXT: 'Everything from this phone has been sent', TIMEOUT: 120000, SHOT: '06-outbox-sent' }, '06-outbox-sent'));
+  check("Mum sees the offline note after Dad's phone is back online", await fam.seesNote(mum, off, 90000));
+  check("Dad's phone still shows the offline note after syncing", flow('sees.yaml', { TEXT: off, TIMEOUT: 30000, SHOT: '07-after-sync' }, '07-after-sync'));
+
+  // ---- 6. Close and reopen ----
+  check('app reopens after being closed', flow('relaunch.yaml', {}, '08-relaunch'));
+  check('online note still there after reopening', flow('sees.yaml', { TEXT: online, TIMEOUT: 30000, SHOT: '09-reopen-online' }, '09-reopen-online'));
+  check('offline note still there after reopening', flow('sees.yaml', { TEXT: off, TIMEOUT: 30000, SHOT: '10-reopen-offline' }, '10-reopen-offline'));
+
+  // ---- 7. Mum's note reaches the phone ----
+  const mums = `Mum note ${RUN} park walk`;
+  await fam.addNote(mum, mums);
+  check("Dad's phone shows Mum's note", flow('sees.yaml', { TEXT: mums, TIMEOUT: 90000, SHOT: '11-mums-note' }, '11-mums-note'));
+
+  await browser.close();
+}
+
+main().catch((e) => { check('test run finished', false, e.message.split('\n')[0]); }).finally(() => {
+  try { fs.writeFileSync(path.join(OUT, 'logcat.txt'), execFileSync('adb', ['logcat', '-d'], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })); } catch { /* ignore */ }
+  const passed = results.filter((r) => r.pass).length;
+  const md = [`# Android phone test`, '', `${passed} of ${results.length} checks passed.`, '', '| Result | Check |', '|---|---|',
+    ...results.map((r) => `| ${r.pass ? 'PASS' : '**FAIL**'} | ${r.name}${r.detail ? ` (${r.detail})` : ''} |`)].join('\n');
+  fs.writeFileSync(path.join(ROOT, 'dist', 'android-report.md'), md + '\n');
+  if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, md + '\n');
+  process.exit(passed === results.length ? 0 : 1);
+});

@@ -1,0 +1,262 @@
+'use client';
+
+import React, { useMemo } from 'react';
+import { View } from 'react-native';
+import { PowerSyncDatabase } from '@powersync/web';
+import { AppSchema, LocationServices, MediaServices, PickedFile, PlatformServices, SamalaApp, SpeechHandlers } from '@samalacare/core';
+import { makeWebAi } from './webAi';
+
+// Browser versions of the few platform pieces. Everything else is shared with the phone app.
+
+type SR = {
+  lang: string; interimResults: boolean; continuous: boolean; maxAlternatives: number;
+  onresult: ((e: { resultIndex: number; results: ArrayLike<{ isFinal: boolean; 0: { transcript: string } }> }) => void) | null;
+  onerror: ((e: { error: string }) => void) | null;
+  onend: (() => void) | null;
+  start(): void; stop(): void; abort(): void;
+};
+
+function speechRecognition(): (new () => SR) | null {
+  const w = window as unknown as { SpeechRecognition?: new () => SR; webkitSpeechRecognition?: new () => SR };
+  return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null;
+}
+
+const isMobile = () => /Android|iPhone|iPad/i.test(navigator.userAgent);
+
+// Gentle chimes in the browser: a soft sound, and reminders while the page is open.
+const timers: number[] = [];
+const webChime = {
+  play() { try { const a = new Audio('/chime.wav'); a.volume = 0.6; a.play().catch(() => undefined); } catch { /* ignore */ } },
+  async schedule(items: Array<{ at: Date; title: string; body: string }>) {
+    webChime.cancelAll();
+    for (const it of items) {
+      const ms = it.at.getTime() - Date.now();
+      if (ms > 0 && ms < 2 ** 31 - 1) timers.push(window.setTimeout(() => webChime.play(), ms));
+    }
+  },
+  async cancelAll() { while (timers.length) window.clearTimeout(timers.pop()); },
+};
+
+// "My space" in the browser: files are kept in the browser's Cache Storage so they open offline.
+const MEDIA_CACHE = 'samalacare-media-v1';
+const picked = new Map<string, File>();
+const objectUrls = new Map<string, string>();
+let audioEl: HTMLAudioElement | null = null;
+
+const webMedia: MediaServices = {
+  pick(kind) {
+    return new Promise<PickedFile | null>((resolve) => {
+      const input = document.createElement('input');
+      input.type = 'file';
+      input.accept = kind === 'photo' ? 'image/*' : kind === 'video' ? 'video/*' : 'audio/*';
+      input.onchange = () => {
+        const f = input.files?.[0];
+        if (!f) return resolve(null);
+        const uri = URL.createObjectURL(f);
+        picked.set(uri, f);
+        resolve({ uri, name: f.name, type: f.type || 'application/octet-stream', size: f.size });
+      };
+      input.click();
+    });
+  },
+  async upload(url, token, file, fields) {
+    const f = picked.get(file.uri);
+    if (!f) throw new Error('Please choose the file again.');
+    const form = new FormData();
+    for (const [k, v] of Object.entries(fields)) form.append(k, v);
+    form.append('file', f, file.name);
+    let res: Response;
+    try { res = await fetch(url, { method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: form }); }
+    catch { throw new Error("Can't reach SamalaCare right now. Please try again when online."); }
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(body.error ?? (res.status === 413 ? 'That file is too big for the server.' : 'Could not add it. Please try again.'));
+    return { id: body.id ?? fields.id };
+  },
+  async local(id, url, token) {
+    const known = objectUrls.get(id);
+    if (known) return known;
+    const key = `/media-cache/${id}`;
+    const cache = await caches.open(MEDIA_CACHE);
+    let hit = await cache.match(key);
+    if (!hit) {
+      const res = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
+      if (!res.ok) throw new Error('Not available');
+      await cache.put(key, res.clone());
+      hit = res;
+    }
+    const u = URL.createObjectURL(await hit.blob());
+    objectUrls.set(id, u);
+    return u;
+  },
+  async has(id) { return !!(await (await caches.open(MEDIA_CACHE)).match(`/media-cache/${id}`)); },
+  async forget(id) { await (await caches.open(MEDIA_CACHE)).delete(`/media-cache/${id}`); objectUrls.delete(id); },
+  playAudio(uri) { audioEl?.pause(); audioEl = new Audio(uri); audioEl.play().catch(() => undefined); },
+  stopAudio() { audioEl?.pause(); audioEl = null; },
+  Video: ({ uri }: { uri: string }) => React.createElement('video', { src: uri, controls: true, style: { width: '100%', borderRadius: 16, background: '#000' } }),
+};
+
+// Location in the browser: only while the page is open (phones use the app for background sharing).
+let watchId: number | null = null;
+let lastSent = 0;
+const webLocation: LocationServices = {
+  here() {
+    return new Promise((resolve, reject) => {
+      if (!navigator.geolocation) return reject(new Error('This browser cannot tell where you are. Please paste a map link instead.'));
+      navigator.geolocation.getCurrentPosition(
+        (p) => resolve({ lat: p.coords.latitude, lng: p.coords.longitude, accuracy: p.coords.accuracy }),
+        () => reject(new Error('Please allow location for this site (the icon in the address bar), or paste a map link.')),
+        { enableHighAccuracy: true, timeout: 15000 },
+      );
+    });
+  },
+  async startSharing({ serverUrl, token }) {
+    if (!navigator.geolocation) return { ok: false, reason: 'No location in this browser.' };
+    if (watchId !== null) navigator.geolocation.clearWatch(watchId);
+    watchId = navigator.geolocation.watchPosition((p) => {
+      if (Date.now() - lastSent < 4 * 60_000) return;
+      lastSent = Date.now();
+      fetch(`${serverUrl}/api/location`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ points: [{ lat: p.coords.latitude, lng: p.coords.longitude, accuracy: p.coords.accuracy, at: new Date(p.timestamp).toISOString() }] }),
+      }).catch(() => undefined);
+    }, () => undefined, { enableHighAccuracy: false, maximumAge: 60_000 });
+    return { ok: true };
+  },
+  async stopSharing() { if (watchId !== null) navigator.geolocation.clearWatch(watchId); watchId = null; },
+  async sharing() { return watchId !== null; },
+};
+
+function makeServices(): PlatformServices {
+  const dbs = new Map<string, PowerSyncDatabase>();
+  const serverUrl = process.env.NEXT_PUBLIC_SERVER_URL || window.location.origin;
+  return {
+    ai: makeWebAi(() => serverUrl),
+    chime: webChime,
+    media: webMedia,
+    location: webLocation,
+    async deviceFacts() {
+      let id = window.localStorage.getItem('samalacare.deviceId');
+      if (!id) { id = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`; window.localStorage.setItem('samalacare.deviceId', id); }
+      let free: number | null = null;
+      try { const e = await navigator.storage.estimate(); free = e.quota && e.usage !== undefined ? (e.quota - e.usage) / 1073741824 : null; } catch { /* unknown */ }
+      const mem = (navigator as unknown as { deviceMemory?: number }).deviceMemory;
+      return { id, platform: 'web', model: isMobile() ? 'Phone browser' : 'Computer browser', osVersion: navigator.userAgent.slice(0, 120), ramGb: mem ?? null, freeGb: free, abi64: null };
+    },
+    platform: 'web',
+    // The browser app is served by the same server as the API.
+    defaultServerUrl: process.env.NEXT_PUBLIC_SERVER_URL || window.location.origin,
+    canChangeServer: false,
+    deviceLabel: `Browser (${isMobile() ? 'phone' : 'computer'})`,
+    appVersion: process.env.NEXT_PUBLIC_APP_VERSION ?? 'dev',
+    storage: {
+      async get(k) { return window.localStorage.getItem(k); },
+      async set(k, v) { window.localStorage.setItem(k, v); },
+      async remove(k) { window.localStorage.removeItem(k); },
+    },
+    async openDatabase(personId) {
+      const existing = dbs.get(personId);
+      if (existing) return existing;
+      const db = new PowerSyncDatabase({
+        schema: AppSchema,
+        database: { dbFilename: `samalacare-${personId}.db`, worker: '/@powersync/worker.js' },
+        sync: { worker: '/@powersync/worker.js' },
+      });
+      await db.init();
+      dbs.set(personId, db);
+      return db;
+    },
+    speech: {
+      async available() { return speechRecognition() !== null; },
+      async start(h: SpeechHandlers) {
+        const Rec = speechRecognition();
+        if (!Rec) throw new Error('Voice is not available in this browser. Please type instead, or use Chrome or Edge.');
+        // Keeps listening until the person taps stop. Browsers end a session after a pause,
+        // so we quietly start a new one and keep everything heard so far.
+        let committed = '';
+        let sessionFinal = '';
+        let interim = '';
+        let stopped = false;
+        let finished = false;
+        let fatal: string | null = null;
+        let current: SR | null = null;
+        const startedAt = Date.now();
+        const join = (...parts: string[]) => parts.map((x) => x.trim()).filter(Boolean).join(' ');
+        const finish = () => {
+          if (finished) return;
+          finished = true;
+          const text = join(committed, sessionFinal, interim);
+          if (text) h.onFinal(text);
+          else if (fatal) h.onError?.(fatal);
+          h.onEnd?.();
+        };
+        const begin = () => {
+          sessionFinal = ''; interim = '';
+          const r = new Rec();
+          r.lang = 'en-IN';
+          r.interimResults = true;
+          // Phone browsers repeat words in continuous mode, so there we restart after each phrase instead.
+          r.continuous = !isMobile();
+          r.maxAlternatives = 1;
+          r.onresult = (e) => {
+            let fin = '';
+            let mid = '';
+            for (let i = 0; i < e.results.length; i++) {
+              const res = e.results[i];
+              if (res.isFinal) fin += ' ' + res[0].transcript; else mid += ' ' + res[0].transcript;
+            }
+            sessionFinal = fin; interim = mid;
+            h.onPartial?.(join(committed, sessionFinal, interim));
+          };
+          r.onerror = (e) => {
+            if (e.error === 'no-speech' || e.error === 'aborted') return; // just a pause
+            fatal = e.error === 'not-allowed' || e.error === 'service-not-allowed'
+              ? 'Please allow the microphone for this site (the icon in the address bar), or type instead.'
+              : e.error === 'network' ? 'Voice needs the internet in this browser. You can type instead.'
+              : `Voice stopped (${e.error}). You can type instead.`;
+          };
+          r.onend = () => {
+            committed = join(committed, sessionFinal, interim);
+            sessionFinal = ''; interim = '';
+            if (!stopped && !fatal && Date.now() - startedAt < 10 * 60_000) {
+              try { begin(); } catch { finish(); }
+            } else finish();
+          };
+          current = r;
+          r.start();
+        };
+        begin();
+        return () => {
+          stopped = true;
+          try { current?.stop(); } catch { finish(); }
+          setTimeout(finish, 1500);
+        };
+      },
+      say(text) {
+        if (!('speechSynthesis' in window)) return;
+        window.speechSynthesis.cancel();
+        const u = new SpeechSynthesisUtterance(text);
+        u.lang = 'en-IN';
+        u.rate = 0.95;
+        window.speechSynthesis.speak(u);
+      },
+      stopSaying() { if ('speechSynthesis' in window) window.speechSynthesis.cancel(); },
+    },
+    phone: {
+      canSms: isMobile(),
+      call(number) { window.location.href = `tel:${number}`; },
+      async sms(numbers, body) {
+        const sep = /iPhone|iPad/i.test(navigator.userAgent) ? '&' : '?';
+        window.location.href = `sms:${numbers.join(',')}${sep}body=${encodeURIComponent(body)}`;
+      },
+    },
+  };
+}
+
+export default function WebApp() {
+  const services = useMemo(makeServices, []);
+  return (
+    <View style={{ flex: 1, minHeight: '100%' as unknown as number }}>
+      <SamalaApp services={services} />
+    </View>
+  );
+}

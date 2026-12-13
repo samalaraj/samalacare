@@ -1,0 +1,24 @@
+{
+  "name": "samalacare",
+  "private": true,
+  "version": "0.1.0",
+  "description": "SamalaCare: one calm, shared picture of Ram's day. Phone app, browser app and server.",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "web:dev": "npm run dev -w apps/web",
+    "web:build": "npm run build -w apps/web",
+    "mobile:start": "npm run start -w apps/mobile",
+    "typecheck": "npm run typecheck -w packages/core && npm run typecheck -w apps/web && npm run typecheck -w apps/mobile",
+    "test": "npm run test -w packages/core"
+  },
+  "overrides": {
+    "react": "19.3.0",
+    "react-dom": "19.3.0"
+  },
+  "op-sqlite": {
+    "sqlcipher": true
+  }
+}
