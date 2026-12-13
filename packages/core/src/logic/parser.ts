@@ -319,7 +319,11 @@ export interface HardHelpsDraft { hard: string[]; helps: string[] }
 
 /** "Loud noise, like the mixer. Quiet and a firm hug help him." */
 export function parseHardHelps(text: string): HardHelpsDraft {
-  const sentences = text.split(/[.;\n]+/).map((s) => s.trim()).filter(Boolean);
+  // "Loud noise is hard, headphones help" is two thoughts: split where the helping part starts.
+  const sentences = text.split(/[.;\n]+/).flatMap((s) => {
+    const cut = /^(.*\b(?:hard|difficult|tough|upsets?|scary|triggers?)\b[^,]*),\s*((?:[^,]*\b(?:helps?|calms?|works?|settles?)\b).*)$/i.exec(s);
+    return cut ? [cut[1], cut[2]] : [s];
+  }).map((s) => s.trim()).filter(Boolean);
   const hard: string[] = [];
   const helps: string[] = [];
   for (const s of sentences) {
@@ -327,7 +331,11 @@ export function parseHardHelps(text: string): HardHelpsDraft {
     const what = /\bwhat helps(?: is)?[:]?\s*(.*)$/i.exec(s);
     if (what) helps.push(...splitList(what[1]));
     else if (h) helps.push(...splitList(h[1] || h[2]));
-    else hard.push(...splitList(s.replace(/^(what'?s hard(?: is)?|hardest(?: is)?|he hates|she hates|he can'?t stand)[:]?\s*/i, '')));
+    else hard.push(...splitList(s
+      .replace(/^(what'?s hard(?: is)?|hardest(?: is)?|he hates|she hates|he can'?t stand)[:]?\s*/i, '')
+      // "Loud noise is hard", "crowds are very difficult", "queues upset him": keep only the thing itself.
+      .replace(/\s+(?:is|are|was|can be|gets?|become|becomes)?\s*(?:very|really|so|too|quite)?\s*(?:hard|difficult|tough|scary|a problem|upsetting|stressful)(?:\s+for\s+(?:him|her))?\s*$/i, '')
+      .replace(/\s+(?:upsets?|scares?|stresses)\s+(?:him|her)\s*$/i, '')));
   }
   return { hard, helps };
 }

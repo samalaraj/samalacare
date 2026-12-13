@@ -324,7 +324,7 @@ export function MoreTab() {
         {!(c.me?.backup_email ?? session?.person.backup_email) ? <Button variant="ghost" label="Add a backup email" onPress={() => go('backup')} /> : null}
         <Button testID="change-mobile" variant="ghost" label="Change my mobile number" onPress={() => go('changeMobile')} />
         <Button testID="change-pin" variant="ghost" label={session?.person.has_pin ? 'Change my PIN' : 'Make a PIN for quick log-in'} onPress={() => go('pin')} />
-        <Button testID="sign-out-top" variant="secondary" icon="🚪" label="Log out of this device" onPress={signOut} />
+        <Button testID="sign-out-top" variant="secondary" icon="🚪" label="Log out of this device" onPress={() => signOut()} />
       </Card>
 
       <Card>
@@ -361,7 +361,7 @@ export function MoreTab() {
         <T small>SamalaCare holds your family's own know-how about {c.ramName}. It gives no medical advice and is not a medical service.</T>
         <T small>For a copy of your data, or to delete it, email the SamalaCare support team.</T>
       </Card>
-      <Button testID="sign-out" variant="secondary" label="Log out of this device" onPress={signOut} />
+      <Button testID="sign-out" variant="secondary" label="Log out of this device" onPress={() => signOut()} />
       <T testID="app-version" small mut center>SamalaCare · version {services.appVersion}</T>
     </Screen>
   );

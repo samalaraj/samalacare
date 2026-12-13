@@ -220,7 +220,7 @@ function LeaveDevice() {
   return sure ? (
     <>
       <T small mut center>This removes {c.ramName}'s screen from this device. A new code is needed to link it again.</T>
-      <Button testID="ram-sign-out" variant="secondary" label="Yes, log out this device" onPress={signOut} />
+      <Button testID="ram-sign-out" variant="secondary" label="Yes, log out this device" onPress={() => signOut()} />
       <Button variant="ghost" label="Cancel" onPress={() => setSure(false)} />
     </>
   ) : (

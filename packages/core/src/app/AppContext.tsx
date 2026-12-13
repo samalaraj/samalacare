@@ -3,7 +3,9 @@ import type { AbstractPowerSyncDatabase } from '@powersync/common';
 import { PowerSyncContext, useQuery, useStatus } from '@powersync/react';
 import type { PlatformServices } from '../services';
 import { Api, MePerson } from '../data/api';
-import { SamalaConnector } from '../data/connector';
+import { SamalaConnector, countWaiting, sendWaiting } from '../data/connector';
+import { Button, Card, Gap, T } from '../ui/kit';
+import { View } from 'react-native';
 import type { Actor } from '../data/actions';
 
 export interface Session {
@@ -24,7 +26,8 @@ interface Ctx {
   serverUrl: string;
   setServerUrl(url: string): Promise<void>;
   signIn(s: Session): Promise<void>;
-  signOut(): Promise<void>;
+  /** Logs out. If changes on this phone have not been sent, asks first (unless force) so nothing is lost. */
+  signOut(force?: boolean): Promise<void>;
   updateSession(p: Partial<Session>): Promise<void>;
   route: Route;
   go(name: string, params?: Record<string, unknown>): void;
@@ -55,6 +58,7 @@ export function AppProvider({ services, children, loading }: { services: Platfor
   const [serverUrl, setServer] = useState(services.defaultServerUrl);
   const [stack, setStack] = useState<Route[]>([{ name: 'home' }]);
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
+  const [blockedLogout, setBlockedLogout] = useState<number | null>(null);
   const sessionRef = useRef<Session | null>(null);
   sessionRef.current = session;
 
@@ -118,7 +122,18 @@ export function AppProvider({ services, children, loading }: { services: Platfor
       setSession(next);
       await services.storage.set(SESSION_KEY, JSON.stringify(next));
     },
-    async signOut() {
+    async signOut(force) {
+      // Logging out clears this phone's copy. Unsent changes would be lost, so send them first, and
+      // if they cannot go (no internet) ask before throwing them away.
+      if (!force && db) {
+        let left = await countWaiting(db);
+        if (left > 0) {
+          try { await Promise.race([sendWaiting(db, api), new Promise((_, no) => setTimeout(() => no(new Error('slow')), 8000))]); } catch { /* offline */ }
+          left = await countWaiting(db);
+        }
+        if (left > 0) { setBlockedLogout(left); return; }
+      }
+      setBlockedLogout(null);
       try { await api.signOut(); } catch { /* offline: the server session simply expires */ }
       try { await db?.disconnectAndClear(); } catch { /* ignore */ }
       await services.storage.remove(SESSION_KEY);
@@ -142,6 +157,17 @@ export function AppProvider({ services, children, loading }: { services: Platfor
   return (
     <AppCtx.Provider value={value}>
       {db ? <PowerSyncContext.Provider value={db}>{children}</PowerSyncContext.Provider> : children}
+      {blockedLogout ? (
+        <View testID="logout-guard" style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'center', padding: 20 }}>
+          <Card>
+            <T bold large>Not everything has been sent</T>
+            <T>{blockedLogout} change{blockedLogout === 1 ? '' : 's'} on this phone {blockedLogout === 1 ? 'has' : 'have'} not reached the server yet (no internet). If you log out now {blockedLogout === 1 ? 'it' : 'they'} will be lost.</T>
+            <Gap />
+            <Button testID="logout-wait" label="Stay and send first" onPress={() => setBlockedLogout(null)} />
+            <Button testID="logout-anyway" variant="ghost" label="Log out anyway" onPress={() => value.signOut(true)} />
+          </Card>
+        </View>
+      ) : null}
     </AppCtx.Provider>
   );
 }

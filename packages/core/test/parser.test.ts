@@ -125,3 +125,9 @@ test('"did not eat lunch" does not tick the routine or give a star', () => {
   }
   assert.equal(parseDayTalk('He had lunch at 1', lunchRoutine, 15 * 60)[0].kind, 'routine_done');
 });
+
+test('"Loud noise is hard" keeps just the thing that is hard', () => {
+  assert.deepEqual(parseHardHelps('Loud noise is hard. Quiet and ear defenders help.'), { hard: ['Loud noise'], helps: ['Quiet', 'Ear defenders'] });
+  assert.deepEqual(parseHardHelps('Crowds are very difficult, headphones help'), { hard: ['Crowds'], helps: ['Headphones'] });
+  assert.deepEqual(parseHardHelps('Waiting in queues upsets him. A quiet room helps.'), { hard: ['Waiting in queues'], helps: ['Quiet room'] });
+});

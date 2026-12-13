@@ -22,13 +22,22 @@ export class SamalaConnector implements PowerSyncBackendConnector {
   }
 
   async uploadData(db: AbstractPowerSyncDatabase): Promise<void> {
-    // Send everything waiting, in order, a transaction at a time.
-    for (;;) {
-      const tx = await db.getNextCrudTransaction();
-      if (!tx) return;
-      const batch = tx.crud.map((op) => ({ op: op.op, type: op.table, id: op.id, data: op.opData ?? {} }));
-      await this.api.upload(batch); // throws when offline; PowerSync retries later
-      await tx.complete();
-    }
+    await sendWaiting(db, this.api);
   }
+}
+
+/** Sends everything waiting on this device, in order, a transaction at a time. Throws when offline. */
+export async function sendWaiting(db: AbstractPowerSyncDatabase, api: Api): Promise<void> {
+  for (;;) {
+    const tx = await db.getNextCrudTransaction();
+    if (!tx) return;
+    const batch = tx.crud.map((op) => ({ op: op.op, type: op.table, id: op.id, data: op.opData ?? {} }));
+    await api.upload(batch); // throws when offline; PowerSync retries later
+    await tx.complete();
+  }
+}
+
+/** How many changes on this device have not reached the server yet. */
+export async function countWaiting(db: AbstractPowerSyncDatabase): Promise<number> {
+  try { return (await db.getAll<{ n: number }>('SELECT count(*) AS n FROM ps_crud'))[0]?.n ?? 0; } catch { return 0; }
 }
