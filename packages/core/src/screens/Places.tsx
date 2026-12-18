@@ -3,7 +3,7 @@ import { Linking, Switch, View } from 'react-native';
 import { useQuery } from '@powersync/react';
 import { useApp, useCircle } from '../app/AppContext';
 import { Button, Card, Chip, Chips, Field, Label, Notice, Row, Screen, T } from '../ui/kit';
-import { Top } from '../ui/page';
+import { Top, HelpLabel } from '../ui/page';
 import { colors, WEB_SWITCH } from '../theme';
 import { ago, clock } from '../logic/day';
 import { WEEK_DAYS } from '../logic/care';
@@ -77,12 +77,12 @@ export function Places() {
       <Screen>
         <Top title={editing.id ? 'Change place' : 'New safe place'} help="places" onBack={() => setEditing(null)} />
         <Field testID="place-name" label="Name" value={editing.name} onChangeText={(v) => setEditing({ ...editing, name: v })} placeholder="School" />
-        <Label>Where is it?</Label>
+        <HelpLabel help="placeWhere">Where is it?</HelpLabel>
         {services.location ? <Button testID="place-here" variant="secondary" icon="📍" label="Use where I am now" busy={busy} onPress={useHere} /> : null}
         <Field testID="place-where" value={editing.where} onChangeText={(v) => setEditing({ ...editing, where: v })} placeholder="Or paste a Google Maps link" />
-        <Label>How big?</Label>
+        <HelpLabel help="placeSize">How big?</HelpLabel>
         <Chips>{[100, 200, 500, 1000].map((r) => <Chip key={r} label={r < 1000 ? `${r} m` : '1 km'} on={editing.radius_m === r} onPress={() => setEditing({ ...editing, radius_m: r })} />)}</Chips>
-        <Label>When should {c.ramName} be here? (optional)</Label>
+        <HelpLabel help="placeHours">When should {c.ramName} be here? (optional)</HelpLabel>
         <Row>
           <View style={{ flex: 1 }}><Field testID="place-from" value={editing.from} onChangeText={(v) => setEditing({ ...editing, from: v })} placeholder="9:00 am" /></View>
           <View style={{ flex: 1 }}><Field testID="place-to" value={editing.to} onChangeText={(v) => setEditing({ ...editing, to: v })} placeholder="3:30 pm" /></View>
@@ -120,7 +120,7 @@ export function Places() {
           </Card>
         ) : <Notice>{`Waiting for ${c.ramName}'s phone. Open SamalaCare on it once, and allow location "all the time".`}</Notice>
       ) : null}
-      <Label>Safe places</Label>
+      <HelpLabel help="places">Safe places</HelpLabel>
       {places.length === 0 ? <T mut>No safe places yet. Add Home, School or the day centre.</T> : null}
       {places.map((p) => (
         <Card key={p.id} testID={`place-${p.name}`} onPress={() => setEditing({ ...p, where: `${p.lat.toFixed(6)}, ${p.lng.toFixed(6)}`, from: p.hours_from ? showTime(minutesOf(p.hours_from)) : '', to: p.hours_to ? showTime(minutesOf(p.hours_to)) : '', dayList: (p.days ?? 'mon,tue,wed,thu,fri').split(',').filter(Boolean) })}>

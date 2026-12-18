@@ -6,16 +6,24 @@ The browser version shows its version and the date and time it was built, in the
 
 ## 0.7.0: new design (round 1 of the phase 2 changes)
 
-- **Stronger blue.** The pale palette is replaced by a clearer, confident blue on soft white. SOS stays warm red.
+- **"Blue and lavender" colours**, chosen by the family from three options: a soft periwinkle blue with lavender
+  and mint. Low glare for sensitive eyes: no bright yellow, no pure black.
 - **One solid bar at the top of every screen** with Back, the screen's name, ⓘ and SOS. Text no longer scrolls
-  under the offline note, and the old blank strip plus "‹ Back" row is gone.
-- **Ram's tab is a grid of tiles:** Profile, Timeline, Usual day, Calm plan, Care Passport, Safe places,
-  Photos & music, Sessions, Help card and Rewards. Tap a tile to open it.
-- **ⓘ help everywhere.** Each tile and each screen has a small ⓘ. On the web, hovering shows one line; tapping
-  (or clicking) opens a short guide: what the screen is for, what to do, and what each button does.
-- **No more squashed buttons.** Rows of buttons wrap onto a new line on narrow phones instead of breaking
-  words ("Kee / p"), and text stops growing past a readable size when the phone's font size is set very large.
-- Switches use the app's blue; the care circle and More screens no longer show their title twice.
+  under the offline note.
+- **ⓘ help everywhere**: on every screen, every card on Home (Ram's day, Today's notes, Needs you and each job in it),
+  every tile on the Ram tab and every section in More, Care circle, Safe places, Help card and the rest.
+  On the web, hovering shows one line; tapping opens a short guide with what to do and what each button does.
+- **Ram's tab is a grid of tiles**: Profile, Timeline, Usual day, Calm plan, Care Passport, Safe places,
+  Photos & music, Sessions, Help card and Rewards.
+- **Ram's own phone**: Now and Next are always shown (after the last activity, Next shows tomorrow's first one).
+  "Free time" (or "Rest time" at night) offers Music and Photos. His stars and the next reward are on his home
+  screen with a calm progress bar. "My day" is always there.
+- **Ram can say what he is doing at any time**, day or night: "Doing something else?" lists the activities of his
+  day that are not done yet (in any order, still earning stars) and things like Woke up, Eating, Toilet, Going to
+  sleep, In the car. The family sees these in Today's notes. *Needs the new server version.*
+- **My space is sorted** into Photos, Music, Videos and Other, on Ram's phone and in the parent's list.
+- **No more squashed buttons.** Rows of buttons wrap instead of breaking words, and text stops growing past a
+  readable size when the phone's font size is set very large.
 
 ## Unreleased: test fixes (see docs/TEST_REPORT.md)
 

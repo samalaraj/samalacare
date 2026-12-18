@@ -5,7 +5,7 @@ import type { PlatformServices } from '../services';
 import { colors } from '../theme';
 import { Gap, Screen, T } from '../ui/kit';
 import { Header, OfflineStrip, TabBar } from '../ui/parts';
-import { Frame } from '../ui/page';
+import { Frame, RamNameCtx } from '../ui/page';
 import { greeting } from '../logic/day';
 import { SignIn } from '../screens/SignIn';
 import { BackupEmail, Onboarding } from '../screens/Onboarding';
@@ -35,8 +35,12 @@ function Loading({ text = 'Getting things ready…' }: { text?: string }) {
 }
 
 function Signed() {
-  const { session } = useApp();
   const c = useCircle();
+  return <RamNameCtx.Provider value={c.ramName || 'your child'}><SignedInner c={c} /></RamNameCtx.Provider>;
+}
+
+function SignedInner({ c }: { c: ReturnType<typeof useCircle> }) {
+  const { session } = useApp();
   if (session?.mode === 'ram') return <><Background /><RamApp /></>;
   if (c.loading) return <Loading />;
   // Already part of a family on the server: wait for it to arrive on this device, never start setup again.

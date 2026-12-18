@@ -5,17 +5,20 @@ import { Button, Card, Gap, Row, Screen, Stars, T, Buttons } from '../ui/kit';
 import { colors } from '../theme';
 import { iconFor } from '../logic/icons';
 import { minutesOf, showTime } from '../logic/parser';
-import { isToday, nowAndNext, openSos, starsToday, starsTotal } from '../logic/day';
+import { isToday, nowAndNext, openSos, starsToday, starsTotal, todaysRoutine } from '../logic/day';
 import { addEvent, completeRoutine } from '../data/actions';
 import { useCircleData } from './ParentHome';
 import { HelpCardView, useHelpCard } from './Help';
 import { dayStory, rewardStatus, storyAnswers, storyQuestions } from '../logic/care';
-import { MySpace } from './Media';
+import { MySpace, MediaTab } from './Media';
 
 // Ram's own screen. Calm, predictable, the same layout every day. Only now and next,
 // his stars and his calm corner. No logs, no reports, no adults' messages about him.
 
-type View_ = 'home' | 'stars' | 'calm' | 'success' | 'help' | 'story' | 'space';
+type View_ = 'home' | 'stars' | 'calm' | 'success' | 'help' | 'story' | 'space' | 'doing';
+
+// Things Ram can say he is doing at any time, day or night, whatever the usual day says.
+const DOING: Array<[string, string]> = [['🌅', 'Woke up'], ['🍽️', 'Eating'], ['🥤', 'Drinking'], ['🚽', 'Toilet'], ['😴', 'Going to sleep'], ['🧸', 'Playing'], ['📺', 'Watching TV'], ['🌳', 'Outside'], ['🚗', 'In the car'], ['🛁', 'Bath']];
 
 export function RamApp() {
   const { db, services } = useApp();
@@ -23,6 +26,7 @@ export function RamApp() {
   const d = useCircleData(c.circleId);
   const help = useHelpCard(c.circleId, c.ramName);
   const [view, setView] = useState<View_>('home');
+  const [spaceTab, setSpaceTab] = useState<MediaTab>('photo');
 
   // Tapping the help card on the lock screen opens it big.
   useEffect(() => services.onAction?.((a) => { if (a === 'help') setView('help'); }), [services]);
@@ -47,12 +51,17 @@ export function RamApp() {
   const goal = d.reward?.stars ?? 10;
   const rewards = rewardStatus(d.rewards, d.events, now);
 
-  const doneWith = async () => {
-    if (!db || !c.actor || !nowItem) return;
-    await completeRoutine(db, c.actor, nowItem, undefined, done.has(nowItem.id));
+  const finish = async (item: typeof nowItem) => {
+    if (!db || !c.actor || !item) return;
+    await completeRoutine(db, c.actor, item, undefined, done.has(item.id));
     services.chime?.play();
-    setSuccess({ label: nowItem.label ?? 'Done', icon: nowItem.icon });
+    setSuccess({ label: item.label ?? 'Done', icon: item.icon });
     setView('success');
+  };
+  const doneWith = () => finish(nowItem);
+  const sayDoing = async (label: string) => {
+    if (db && c.actor) await addEvent(db, c.actor, { kind: 'ram_doing', text: label, ramVisible: true });
+    setView('home');
   };
 
   const needHelp = async () => {
@@ -70,7 +79,36 @@ export function RamApp() {
     );
   if (view === 'stars') return <MyStars onBack={() => setView('home')} list={list} done={done} stars={stars} goal={goal} reward={d.reward?.name ?? 'your treat'} total={starsTotal(d.events)} rewards={rewards} />;
   if (view === 'story') return <MyDayStory onBack={() => setView('home')} />;
-  if (view === 'space') return <MySpace onBack={() => setView('home')} />;
+  if (view === 'space') return <MySpace onBack={() => setView('home')} startTab={spaceTab} />;
+
+  if (view === 'doing') {
+    const open = list.filter((i) => !done.has(i.id));
+    return (
+      <Screen>
+        <T title>What are you doing?</T>
+        {open.length ? <T small bold mut style={{ letterSpacing: 1 }}>FROM MY DAY</T> : null}
+        {open.map((i) => (
+          <Pressable key={i.id} testID={`doing-item-${i.label}`} accessibilityRole="button" accessibilityLabel={`I did ${i.label}`} onPress={() => finish(i)}
+            style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderRadius: 18, backgroundColor: colors.card, borderWidth: 1, borderColor: pressed ? colors.pri : colors.line })}>
+            <Text maxFontSizeMultiplier={1} style={{ fontSize: 32 }}>{iconFor(i.icon)}</Text>
+            <T bold large style={{ flex: 1 }}>{i.label}</T>
+            {(i.earns_star ?? 1) === 1 ? <T style={{ color: colors.star, fontSize: 20 }}>★</T> : null}
+          </Pressable>
+        ))}
+        <T small bold mut style={{ letterSpacing: 1 }}>SOMETHING ELSE</T>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
+          {DOING.map(([icon, label]) => (
+            <Pressable key={label} testID={`doing-${label}`} accessibilityRole="button" accessibilityLabel={label} onPress={() => sayDoing(label)}
+              style={({ pressed }) => ({ flexBasis: '30%', flexGrow: 1, alignItems: 'center', gap: 4, paddingVertical: 12, borderRadius: 18, backgroundColor: colors.lavender, borderWidth: 1, borderColor: pressed ? colors.pri : colors.lavender })}>
+              <Text maxFontSizeMultiplier={1} style={{ fontSize: 32 }}>{icon}</Text>
+              <T center small bold>{label}</T>
+            </Pressable>
+          ))}
+        </View>
+        <Button big variant="secondary" label="Back" onPress={() => setView('home')} testID="doing-back" />
+      </Screen>
+    );
+  }
 
   if (view === 'success' && success)
     return (
@@ -94,39 +132,82 @@ export function RamApp() {
     );
 
   const hour = now.getHours();
+  const resting = hour < 6 || hour >= 21;
+  // Next: the rest of today, or tomorrow's first activity once today is over.
+  const tomorrow = new Date(now.getTime() + 86400000);
+  const tomorrowFirst = next ? null : todaysRoutine(d.routine, tomorrow)[0] ?? null;
+  const nextItem = next ?? tomorrowFirst;
+  const firstReward = rewards[0];
+  const goalFor = firstReward ? firstReward.stars : goal;
+  const haveFor = firstReward ? firstReward.have : stars;
+  const rewardName = firstReward?.name ?? d.reward?.name ?? 'your treat';
   return (
-    <Screen>
-      <Row style={{ justifyContent: 'space-between' }}>
-        <T mut large>{now.toLocaleDateString(undefined, { weekday: 'long' })} {showTime(hour * 60 + now.getMinutes())}</T>
-        <Pressable accessibilityRole="button" accessibilityLabel="My stars" onPress={() => setView('stars')} testID="ram-stars">
-          <T bold style={{ color: colors.star, fontSize: 22 }}>★ {stars}</T>
-        </Pressable>
-      </Row>
+    <Screen bg={colors.bg}>
+      <T mut large>{now.toLocaleDateString(undefined, { weekday: 'long' })} {showTime(hour * 60 + now.getMinutes())}</T>
       <T title style={{ fontSize: 30, lineHeight: 38 }}>Hi {c.ramName}</T>
 
-      <Card style={{ padding: 20, alignItems: 'center' }} testID="ram-now">
+      <Card tint={nowItem ? colors.lavender : colors.mint} style={{ padding: 20, alignItems: 'center' }} testID="ram-now">
         <T small bold mut style={{ letterSpacing: 1 }}>NOW</T>
-        <Text style={{ fontSize: 72 }}>{nowItem ? iconFor(nowItem.icon) : '😊'}</Text>
-        <T title center>{nowItem ? nowItem.label : 'Free time'}</T>
+        <Text maxFontSizeMultiplier={1} style={{ fontSize: 72 }}>{nowItem ? iconFor(nowItem.icon) : resting ? '🌙' : '😊'}</Text>
+        <T title center>{nowItem ? nowItem.label : resting ? 'Rest time' : 'Free time'}</T>
+        {!nowItem ? <T center mut>Nothing to do right now.</T> : null}
       </Card>
 
-      {next ? (
-        <Card style={{ alignItems: 'center' }} testID="ram-next">
-          <T small bold mut style={{ letterSpacing: 1 }}>NEXT</T>
-          <Row><Text style={{ fontSize: 36 }}>{iconFor(next.icon)}</Text><T large>{next.label} · {showTime(minutesOf(next.time_hm))}</T></Row>
+      {nowItem ? <Button testID="ram-done" big variant="ok" icon="✓" label="I did it" accessibilityLabel={`Done with ${nowItem.label}`} onPress={doneWith} /> : (
+        <View style={{ gap: 8 }}>
+          <T small bold mut center style={{ letterSpacing: 1 }}>WHAT WOULD YOU LIKE?</T>
+          <View style={{ flexDirection: 'row', gap: 10 }}>
+            {([['audio', '🎵', 'Music'], ['photo', '🖼️', 'Photos']] as const).map(([k, icon, label]) => (
+              <Pressable key={k} testID={`ram-free-${k}`} accessibilityRole="button" accessibilityLabel={label} onPress={() => { setSpaceTab(k); setView('space'); }}
+                style={({ pressed }) => ({ flex: 1, alignItems: 'center', gap: 4, paddingVertical: 14, borderRadius: 18, backgroundColor: colors.card, borderWidth: 1, borderColor: pressed ? colors.pri : colors.line })}>
+                <Text maxFontSizeMultiplier={1} style={{ fontSize: 36 }}>{icon}</Text>
+                <T bold large>{label}</T>
+              </Pressable>
+            ))}
+          </View>
+        </View>
+      )}
+
+      <Button testID="ram-doing" variant="secondary" icon="✋" label={nowItem ? 'Doing something else?' : 'I am doing something'} onPress={() => setView('doing')} />
+
+      {nextItem ? (
+        <Card testID="ram-next">
+          <Row>
+            <T small bold mut style={{ letterSpacing: 1, width: 50 }}>NEXT</T>
+            <Text maxFontSizeMultiplier={1} style={{ fontSize: 34 }}>{iconFor(nextItem.icon)}</Text>
+            <View style={{ flex: 1 }}>
+              <T bold large>{nextItem.label}</T>
+              <T mut>{next ? 'at' : 'tomorrow at'} {showTime(minutesOf(nextItem.time_hm))}</T>
+            </View>
+          </Row>
         </Card>
       ) : null}
 
-      {nowItem ? <Button testID="ram-done" big variant="ok" icon="✓" label={`Done with ${nowItem.label}`} onPress={doneWith} /> : null}
-      <Buttons>
-        <Button testID="ram-calm" label="Calm" icon="🌿" variant="secondary" onPress={() => { if (db && c.actor) addEvent(db, c.actor, { kind: 'calm_open', ramVisible: true }); setView('calm'); }} />
-        <Button testID="ram-help" label="I need help" icon="🙋" variant="secondary" onPress={needHelp} />
-      </Buttons>
+      <Card onPress={() => setView('stars')} testID="ram-stars">
+        <Row style={{ justifyContent: 'space-between' }}>
+          <T bold large><T bold large style={{ color: colors.star }}>★</T> My stars: {stars}</T>
+          <T bold style={{ color: colors.pri }}>See all ›</T>
+        </Row>
+        <View style={{ height: 12, borderRadius: 6, backgroundColor: colors.line, overflow: 'hidden' }}>
+          <View style={{ width: `${Math.min(100, Math.round((haveFor / Math.max(1, goalFor)) * 100))}%`, height: '100%', backgroundColor: colors.ok }} />
+        </View>
+        <T mut>{haveFor >= goalFor ? `You earned 🎁 ${rewardName}!` : `${goalFor - haveFor} more for 🎁 ${rewardName}`}</T>
+      </Card>
+
       <RamSays />
-      <Buttons>
-        <Button testID="ram-space" variant="secondary" icon="🖼️" label="My space" onPress={() => setView('space')} />
-        {hour >= 15 ? <Button testID="ram-story" variant="secondary" icon="📖" label="My day" onPress={() => setView('story')} /> : null}
-      </Buttons>
+
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
+        {([
+          ['ram-calm', '🌿', 'Calm', () => { if (db && c.actor) addEvent(db, c.actor, { kind: 'calm_open', ramVisible: true }); setView('calm'); }],
+          ['ram-help', '🙋', 'I need help', needHelp],
+          ['ram-space', '🖼️', 'My space', () => { setSpaceTab('photo'); setView('space'); }],
+          ['ram-story', '📖', 'My day', () => setView('story')],
+        ] as Array<[string, string, string, () => void]>).map(([id, icon, label, fn]) => (
+          <View key={id} style={{ flexBasis: '47%', flexGrow: 1 }}>
+            <Button testID={id} variant="secondary" icon={icon} label={label} onPress={fn} style={{ minHeight: 60 }} />
+          </View>
+        ))}
+      </View>
       <Button testID="ram-help-card" variant="ghost" icon="🪪" label="My help card" onPress={() => setView('help')} />
     </Screen>
   );

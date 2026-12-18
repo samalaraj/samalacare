@@ -4,7 +4,7 @@ import { useQuery } from '@powersync/react';
 import { useApp, useCircle, usePending } from '../app/AppContext';
 import { Button, Card, Field, Gap, Label, Notice, Row, Screen, T, Buttons } from '../ui/kit';
 import { Header, OfflineStrip } from '../ui/parts';
-import { Frame, Top } from '../ui/page';
+import { Frame, Top, HelpLabel } from '../ui/page';
 import { colors } from '../theme';
 import { addEvent, completeRoutine } from '../data/actions';
 import { clock, Ev, nowAndNext, parseJson, starsToday } from '../logic/day';
@@ -119,13 +119,13 @@ function CaregiverHome() {
 
       {replies.length ? (
         <Card>
-          <Label>From the family</Label>
+          <HelpLabel help="fromFamily">From the family</HelpLabel>
           {replies.map((r) => <T key={r.id}>{r.by_name}: {r.text} <T small mut>{clock(r.at)}</T></T>)}
         </Card>
       ) : null}
 
       <View style={{ gap: 6 }}>
-        <Label>Today · tap when done</Label>
+        <HelpLabel help="cgToday">Today · tap when done</HelpLabel>
         {list.map((i) => {
           const isDone = done.has(i.id);
           return (
@@ -255,7 +255,7 @@ function CentreHome() {
         <Button variant="secondary" label="Help card" icon="🪪" onPress={() => go('showHelp')} />
         <Button variant="secondary" label="Calm plan" icon="🌿" onPress={() => go('plan')} />
       </Buttons>
-      <Label>Your sessions</Label>
+      <HelpLabel help="sessions">Your sessions</HelpLabel>
       {sessions.data.length === 0 ? <T mut>No sessions yet.</T> : null}
       {sessions.data.map((e) => (
         <View key={e.id} style={{ gap: 4 }}>

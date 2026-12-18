@@ -3,7 +3,7 @@ import { Switch, View } from 'react-native';
 import { useQuery } from '@powersync/react';
 import { useApp, useCircle } from '../app/AppContext';
 import { Button, Card, Chip, Chips, Field, Label, Notice, Row, Screen, T } from '../ui/kit';
-import { Top } from '../ui/page';
+import { Top, HelpLabel } from '../ui/page';
 import { Qr } from '../ui/Qr';
 import { colors, WEB_SWITCH } from '../theme';
 import { parseJson } from '../logic/day';
@@ -136,7 +136,7 @@ export function EditHelpCard() {
       <Field testID="help-know" label="What should they know?" value={f.know} onChangeText={(v) => setF({ ...f, know: v })} multiline />
       <Field testID="help-helps" label="What helps?" value={f.helps} onChangeText={(v) => setF({ ...f, helps: v })} multiline />
       <Field testID="help-avoid" label="What to avoid?" value={f.avoid} onChangeText={(v) => setF({ ...f, avoid: v })} multiline />
-      <Label>Who should they call? (in this order)</Label>
+      <HelpLabel help="callOrder">Who should they call? (in this order)</HelpLabel>
       {people.length ? (
         <Chips>{people.map((m) => <Chip key={m.id} label={`${f.contacts.includes(m.id) ? `${f.contacts.indexOf(m.id) + 1}. ` : ''}${m.display_name}`} on={f.contacts.includes(m.id)} onPress={() => toggle(m.id)} testID={`help-contact-${m.display_name}`} />)}</Chips>
       ) : <T small mut>Add a mobile number for yourself or family in Care circle first.</T>}
@@ -145,7 +145,7 @@ export function EditHelpCard() {
       <Button testID="help-save" label="Save" onPress={save} />
 
       <Card>
-        <Label>QR code</Label>
+        <HelpLabel help="qrCode">QR code</HelpLabel>
         {h.token ? (
           <>
             <T small>The QR code is on. Anyone who scans it sees only this card.</T>

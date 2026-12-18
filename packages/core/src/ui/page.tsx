@@ -1,7 +1,7 @@
 import React, { createContext, useContext, useLayoutEffect, useRef, useState } from 'react';
 import { Modal, Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import { colors, size } from '../theme';
-import { useApp, useCircle, usePending } from '../app/AppContext';
+import { useApp, usePending } from '../app/AppContext';
 import { Button, T } from './kit';
 import { HelpKey, helpFor } from '../logic/helpText';
 
@@ -10,14 +10,18 @@ import { HelpKey, helpFor } from '../logic/helpText';
 // topic with <Top title=… help=… />, which fills this bar instead of drawing its own row.
 
 interface Meta { title: string; sub?: string; help?: HelpKey; back: boolean }
+/** The child's name for help texts, given once near the top of the app. */
+export const RamNameCtx = createContext<string>('your child');
+
 const FrameCtx = createContext<{ set: (m: Meta | null) => void; backRef: React.MutableRefObject<(() => void) | null> } | null>(null);
 
 /** The small ⓘ. Hover (web) shows one line; tap opens the full help for that feature. */
 export function Info({ k, ram, light, testID, onHover }: { k: HelpKey; ram?: string; light?: boolean; testID?: string; onHover?: (on: boolean) => void }) {
   const [open, setOpen] = useState(false);
   const [hover, setHover] = useState(false);
-  const c = useCircle();
-  const topic = helpFor(k, ram ?? c.ramName ?? 'your child');
+  const ctxName = useContext(RamNameCtx);
+  const name = ram ?? ctxName;
+  const topic = helpFor(k, name);
   return (
     <View style={{ position: 'relative' }}>
       <Pressable
@@ -43,7 +47,7 @@ export function Info({ k, ram, light, testID, onHover }: { k: HelpKey; ram?: str
           <T small style={{ color: '#AFC4DE', marginTop: 4 }}>Click for the full guide</T>
         </View>
       ) : null}
-      <HelpSheet open={open} onClose={() => setOpen(false)} k={k} ram={ram ?? c.ramName ?? 'your child'} />
+      <HelpSheet open={open} onClose={() => setOpen(false)} k={k} ram={name} />
     </View>
   );
 }
@@ -167,6 +171,16 @@ export function Top({ title, sub, help, onBack, noBack }: { title: string; sub?:
       )}
       <T title style={{ flex: 1 }}>{title}</T>
       {help ? <Info k={help} /> : null}
+    </View>
+  );
+}
+
+/** A section label with its ⓘ on the right. */
+export function HelpLabel({ children, help }: { children: React.ReactNode; help: HelpKey }) {
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 6 }}>
+      <T small bold mut style={{ letterSpacing: 0.8, textTransform: 'uppercase', flex: 1 }}>{children}</T>
+      <Info k={help} />
     </View>
   );
 }

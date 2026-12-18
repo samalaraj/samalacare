@@ -3,7 +3,7 @@ import { Pressable, Switch, View } from 'react-native';
 import { useQuery } from '@powersync/react';
 import { useApp, useCircle } from '../app/AppContext';
 import { Button, Card, Chip, Chips, Field, Label, Notice, Row, Screen, T } from '../ui/kit';
-import { Top as PageTop } from '../ui/page';
+import { Top as PageTop, HelpLabel } from '../ui/page';
 import type { HelpKey } from '../logic/helpText';
 import { colors, WEB_SWITCH } from '../theme';
 import { parseJson } from '../logic/day';
@@ -100,7 +100,7 @@ export function EditRoutine() {
       ))}
       <Button label="Add activity" variant="secondary" onPress={() => setEditing({ time: '', label: '', icon: 'star', star: true })} />
       <Card>
-        <Label>Or say the whole day again</Label>
+        <HelpLabel help="routine">Or say the whole day again</HelpLabel>
         <Field value={said} onChangeText={setSaid} multiline placeholder="Up 6:30, brush 7, breakfast 8, car to centre 9, bed 10" />
         <Button label="Replace the day" variant="secondary" disabled={!said.trim()} onPress={async () => {
           const items = parseRoutine(said);
@@ -149,7 +149,7 @@ export function EditCalmPlan() {
       <Top title={`${c.ramName}'s calm plan`} help="calmPlan" />
       <T mut>Your family's own know-how, in your words. It opens exactly as you write it, on every phone, with no internet. It is not medical advice.</T>
       <Field testID="plan-early" label="Early signs" value={early} onChangeText={setEarly} placeholder="Covers his ears, paces, repeats words" />
-      <Label>What helps, in order</Label>
+      <HelpLabel help="calmSteps">What helps, in order</HelpLabel>
       {steps.map((s, i) => (
         <Card key={i}>
           <Row><T bold style={{ flex: 1 }}>Step {i + 1}</T>

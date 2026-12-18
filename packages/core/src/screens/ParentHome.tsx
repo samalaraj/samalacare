@@ -3,6 +3,10 @@ import { Pressable, View } from 'react-native';
 import { useQuery } from '@powersync/react';
 import { useApp, useCircle, usePending } from '../app/AppContext';
 import { Button, Card, Gap, Label, Row, Screen, T } from '../ui/kit';
+import { HelpLabel, Info } from '../ui/page';
+import type { HelpKey } from '../logic/helpText';
+
+const NEED_HELP: Record<string, HelpKey> = { backup: 'needBackup', family: 'needFamily', ram_phone: 'ramPhone', ram_consent: 'ramConsent', help_card: 'helpCard', fence: 'places', plan_conflict: 'calmPlan', sos: 'calmPlan' };
 import { colors } from '../theme';
 import { ago, clock, Ev, isToday, NoteBlock, todaysNotes, needsYou, nowAndNext, openSos, parseJson, RoutineItem, startOfToday, starsToday, todayAt } from '../logic/day';
 import { iconFor } from '../logic/icons';
@@ -23,11 +27,12 @@ export function useCircleData(circleId: string | null) {
   return { routine: routine.data, events: events.data, reward: rewards.data[0] ?? null, rewards: rewards.data, members: members.data, loaded: !events.isLoading && !members.isLoading };
 }
 
-const STATUS_KINDS = new Set(['routine_done', 'log', 'hard_moment', 'sos_open', 'sos_close', 'ram_help', 'calm_open', 'fence_exit']);
+const STATUS_KINDS = new Set(['ram_doing', 'routine_done', 'log', 'hard_moment', 'sos_open', 'sos_close', 'ram_help', 'calm_open', 'fence_exit']);
 
 export function describe(e: Ev) {
   switch (e.kind) {
     case 'routine_done': return `${e.text ?? 'Routine'} done`;
+    case 'ram_doing': return `${e.by_name ?? 'Ram'}: ${e.text ?? 'doing something'} (from his phone)`;
     case 'hard_moment': return `A hard moment: ${e.text ?? ''}`.trim();
     case 'sos_open': return 'SOS opened';
     case 'sos_close': return 'Calm again after SOS';
@@ -131,6 +136,7 @@ export function ParentHome() {
             <T bold style={{ color: colors.star, fontSize: 20 }}>★ {stars}</T>
             <T small mut>today</T>
           </View>
+          <Info k="ramDay" />
         </Row>
       </Card>
 
@@ -140,7 +146,7 @@ export function ParentHome() {
 
       {ramSays ? (
         <Card>
-          <Label>{parseJson<{ question?: string }>(ramSays.data, {}).question ? `${ram} answered: ${parseJson<{ question?: string }>(ramSays.data, {}).question}` : `${ram} says`}</Label>
+          <HelpLabel help="ramSays">{parseJson<{ question?: string }>(ramSays.data, {}).question ? `${ram} answered: ${parseJson<{ question?: string }>(ramSays.data, {}).question}` : `${ram} says`}</HelpLabel>
           <T large>"{ramSays.text}"</T>
           <T small mut>{clock(ramSays.at)}</T>
         </Card>
@@ -151,13 +157,14 @@ export function ParentHome() {
           <Row>
             <View style={{ flex: 1 }}><T bold>🎁 {ram} earned {r.name}</T><T small mut>{r.have} stars {r.period}</T></View>
             <Button label="Given ✓" variant="ok" onPress={() => give(r)} testID={`given-${r.name}`} />
+            <Info k="earned" />
           </Row>
         </Card>
       ))}
 
       {fromCircle.map((e) => (
         <Card key={e.id} testID={`from-${e.kind}`}>
-          <Label>{e.kind === 'shift_summary' ? `Summary from ${e.by_name}` : `Session by ${e.by_name}`} · {clock(e.at)}</Label>
+          <HelpLabel help="fromCircle">{e.kind === 'shift_summary' ? `Summary from ${e.by_name}` : `Session by ${e.by_name}`} · {clock(e.at)}</HelpLabel>
           <T>{e.text}</T>
           <Replies e={e} canReply />
         </Card>
@@ -165,12 +172,13 @@ export function ParentHome() {
 
       {needs.some((n) => n.key !== 'help' && n.key !== 'fence') ? (
         <View style={{ gap: 8 }}>
-          <Label>Needs you · {needs.filter((n) => n.key !== 'help' && n.key !== 'fence').length}</Label>
+          <HelpLabel help="needsYou">Needs you · {needs.filter((n) => n.key !== 'help' && n.key !== 'fence').length}</HelpLabel>
           {needs.filter((n) => n.key !== 'help' && n.key !== 'fence').map((n) => (
-            <Card key={n.key} onPress={() => openNeed(n.key)} style={{ borderLeftWidth: 4, borderLeftColor: n.key === 'sos' || n.key === 'help' ? colors.sos : colors.pri }} testID={`need-${n.key}`}>
+            <Card key={n.key} onPress={() => openNeed(n.key)} style={{ borderLeftWidth: 4, borderLeftColor: n.key === "sos" || n.key === "help" ? colors.sos : colors.lavInk }} testID={`need-${n.key}`}>
               <Row>
                 <View style={{ flex: 1 }}><T bold>{n.title}</T><T small mut>{n.detail}</T></View>
                 <T bold style={{ color: colors.pri }}>{n.action}</T>
+                <Info k={NEED_HELP[n.key] ?? 'needsYou'} />
               </Row>
             </Card>
           ))}
@@ -181,7 +189,7 @@ export function ParentHome() {
 
       {waiting.length ? (
         <View style={{ gap: 6 }}>
-          <Label>Waiting to send</Label>
+          <HelpLabel help="waiting">Waiting to send</HelpLabel>
           {waiting.map((e) => (
             <Row key={e.id}><T style={{ flex: 1 }} numberOfLines={1}>{describe(e)}</T><T small bold style={{ color: colors.waiting }}>Waiting</T></Row>
           ))}
@@ -189,7 +197,7 @@ export function ParentHome() {
       ) : null}
 
       <View style={{ gap: 6 }}>
-        <Label>Today</Label>
+        <HelpLabel help="todayList">Today</HelpLabel>
         {list.length === 0 ? <T mut>No routine yet. Add one from the Ram tab.</T> : null}
         {list.map((i) => {
           const isDone = done.has(i.id);
@@ -221,7 +229,7 @@ export function WeekCard({ events, ram, always }: { events: Ev[]; ram: string; a
   if (!lines.length) return null;
   return (
     <Card tint={colors.okTint} testID="week-news">
-      <Label>Good news this week</Label>
+      <HelpLabel help="weekNews">Good news this week</HelpLabel>
       {lines.map((l) => <T key={l}>{l}</T>)}
     </Card>
   );
@@ -232,7 +240,7 @@ function TodaysNotes({ blocks, pending, ram, onAll }: { blocks: NoteBlock[]; pen
   const shown = blocks.slice(0, 6);
   return (
     <Card testID="todays-notes">
-      <Label>Today's notes{blocks.length ? ` · ${blocks.length}` : ''}</Label>
+      <HelpLabel help="todaysNotes">Today's notes{blocks.length ? ` · ${blocks.length}` : ''}</HelpLabel>
       {shown.length === 0 ? <T mut>Nothing noted yet today. Tap "Tell me about {ram}'s day" to add a note.</T> : null}
       {shown.map((b) => {
         const waiting = pending.has(b.id) || b.items.some((e) => pending.has(e.id));

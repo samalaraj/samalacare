@@ -3,7 +3,7 @@ import { Linking, Pressable, Switch, useWindowDimensions, View } from 'react-nat
 import { useQuery, useStatus } from '@powersync/react';
 import { useApp, useCircle, usePending } from '../app/AppContext';
 import { Button, Card, Chip, Chips, Divider, Field, Gap, Label, Notice, Row, Screen, T, Buttons } from '../ui/kit';
-import { Top } from '../ui/page';
+import { Top, HelpLabel } from '../ui/page';
 import { colors, WEB_SWITCH } from '../theme';
 import { ago, clock, Ev, parseJson, starsToday, starsTotal, todaysRoutine } from '../logic/day';
 import { iconFor } from '../logic/icons';
@@ -38,16 +38,16 @@ export function RamTab() {
   const [hovered, setHovered] = useState<string | null>(null);
 
   const tiles: Array<{ key: string; icon: string; label: string; sub: string; help: HelpKey; route: string; tint: string }> = [
-    { key: 'profile', icon: '🙂', label: 'Profile', sub: p?.age ? `${p.age} years` : 'Name, likes, needs', help: 'profile', route: 'editProfile', tint: '#E2ECFA' },
-    { key: 'timeline', icon: '🕒', label: 'Timeline', sub: 'Everything logged', help: 'timeline', route: 'timeline', tint: '#E6F0FF' },
-    { key: 'routine', icon: '☀️', label: 'Usual day', sub: n(routine.length, 'activity', 'activities'), help: 'routine', route: 'editRoutine', tint: '#FFF3D6' },
-    { key: 'plan', icon: '🌿', label: 'Calm plan', sub: steps.length ? n(steps.length, 'step', 'steps') : 'Not set yet', help: 'calmPlan', route: 'editCalmPlan', tint: '#E1F3EA' },
-    { key: 'passport', icon: '📘', label: 'Care Passport', sub: 'For doctors, school', help: 'passport', route: 'passport', tint: '#E2ECFA' },
-    { key: 'places', icon: '📍', label: 'Safe places', sub: places.data[0]?.n ? n(places.data[0].n, 'place', 'places') : 'Add home, school', help: 'places', route: 'places', tint: '#FBE6E1' },
-    { key: 'media', icon: '🖼️', label: 'Photos & music', sub: media.data[0]?.n ? n(media.data[0].n, 'item', 'items') : `${ram}'s space`, help: 'media', route: 'media', tint: '#F1E8FB' },
-    { key: 'sessions', icon: '🧩', label: 'Sessions', sub: sessionCount ? `${sessionCount} this week` : 'Therapy, classes', help: 'sessions', route: 'sessions', tint: '#E0F4F6' },
-    { key: 'help-card', icon: '🪪', label: 'Help card', sub: 'For strangers', help: 'helpCard', route: 'helpCard', tint: '#FFF3D6' },
-    { key: 'rewards', icon: '🎁', label: 'Rewards', sub: `${starsTotal(d.events)} stars this week`, help: 'rewards', route: 'editReward', tint: '#FFF0E0' },
+    { key: 'profile', icon: '🙂', label: 'Profile', sub: p?.age ? `${p.age} years` : 'Name, likes, needs', help: 'profile', route: 'editProfile', tint: colors.tint },
+    { key: 'timeline', icon: '🕒', label: 'Timeline', sub: 'Everything logged', help: 'timeline', route: 'timeline', tint: colors.lavender },
+    { key: 'routine', icon: '☀️', label: 'Usual day', sub: n(routine.length, 'activity', 'activities'), help: 'routine', route: 'editRoutine', tint: colors.mint },
+    { key: 'plan', icon: '🌿', label: 'Calm plan', sub: steps.length ? n(steps.length, 'step', 'steps') : 'Not set yet', help: 'calmPlan', route: 'editCalmPlan', tint: colors.mint },
+    { key: 'passport', icon: '📘', label: 'Care Passport', sub: 'For doctors, school', help: 'passport', route: 'passport', tint: colors.tint },
+    { key: 'places', icon: '📍', label: 'Safe places', sub: places.data[0]?.n ? n(places.data[0].n, 'place', 'places') : 'Add home, school', help: 'places', route: 'places', tint: colors.rose },
+    { key: 'media', icon: '🖼️', label: 'Photos & music', sub: media.data[0]?.n ? n(media.data[0].n, 'item', 'items') : `${ram}'s space`, help: 'media', route: 'media', tint: colors.lavender },
+    { key: 'sessions', icon: '🧩', label: 'Sessions', sub: sessionCount ? `${sessionCount} this week` : 'Therapy, classes', help: 'sessions', route: 'sessions', tint: colors.mint },
+    { key: 'help-card', icon: '🪪', label: 'Help card', sub: 'For strangers', help: 'helpCard', route: 'helpCard', tint: colors.tint },
+    { key: 'rewards', icon: '🎁', label: 'Rewards', sub: `${starsTotal(d.events)} stars this week`, help: 'rewards', route: 'editReward', tint: colors.rose },
   ];
 
   return (
@@ -58,11 +58,11 @@ export function RamTab() {
         </View>
         <View style={{ flex: 1 }}>
           <T bold numberOfLines={1} style={{ color: '#fff', fontSize: 22, lineHeight: 28 }}>{p?.name ?? ram}{p?.age ? `, ${p.age}` : ''}</T>
-          {p?.loves ? <T small numberOfLines={2} style={{ color: '#DCE8F8' }}>Loves {p.loves}</T> : null}
+          {p?.loves ? <T small numberOfLines={2} style={{ color: '#E3E7F7' }}>Loves {p.loves}</T> : null}
         </View>
         <View style={{ alignItems: 'center' }}>
-          <T bold style={{ color: '#FFD873', fontSize: 22 }}>★ {starsToday(d.events)}</T>
-          <T small style={{ color: '#DCE8F8', fontSize: 12 }}>today</T>
+          <T bold style={{ color: '#EFDBA5', fontSize: 22 }}>★ {starsToday(d.events)}</T>
+          <T small style={{ color: '#E3E7F7', fontSize: 12 }}>today</T>
         </View>
       </View>
 
@@ -140,6 +140,7 @@ export function CircleTab() {
   const isOwner = c.role === 'owner';
   return (
     <Screen>
+      <HelpLabel help="circle">People in {c.ramName}'s circle</HelpLabel>
       <T mut>Each person has their own sign-in and sees only what they need.</T>
       {d.members.map((m) => (
         <Card key={m.id} testID={`member-${m.display_name}`}>
@@ -316,7 +317,7 @@ export function MoreTab() {
   return (
     <Screen>
       <Card>
-        <Label>Your sign-in</Label>
+        <HelpLabel help="signIn">Your sign-in</HelpLabel>
         <T bold>{c.myName}</T>
         {methods.filter((m) => !m.is_backup).map((m) => <T key={m.masked}>{m.kind === 'mobile' ? 'Mobile' : 'Email'}: {m.masked}</T>)}
         <T>Backup email: {c.me?.backup_email ?? session?.person.backup_email ?? 'not added'}</T>
@@ -329,13 +330,13 @@ export function MoreTab() {
       </Card>
 
       <Card>
-        <Label>Voice</Label>
+        <HelpLabel help="voice">Voice</HelpLabel>
         <Row><T style={{ flex: 1 }}>Read questions aloud</T><Switch trackColor={{ true: colors.pri, false: colors.line }} thumbColor="#FFFFFF" {...WEB_SWITCH} value={settings.readAloud} onValueChange={(v) => setSetting('readAloud', v)} /></Row>
       </Card>
 
       {services.lockScreen ? (
         <Card>
-          <Label>Lock screen</Label>
+          <HelpLabel help="lockScreen">Lock screen</HelpLabel>
           <Row><T style={{ flex: 1 }}>SOS card on my lock screen</T><Switch trackColor={{ true: colors.pri, false: colors.line }} thumbColor="#FFFFFF" {...WEB_SWITCH} testID="sos-on-lock" value={settings.sosOnLock} onValueChange={(v) => setSetting('sosOnLock', v)} /></Row>
           <T small mut>A quiet card stays on your lock screen. Tap it to open {c.ramName}'s calm plan straight away, even with no internet.</T>
         </Card>
@@ -346,7 +347,7 @@ export function MoreTab() {
       <PhoneCheck />
 
       <Card>
-        <Label>Sync</Label>
+        <HelpLabel help="sync">Sync</HelpLabel>
         <T>{status.connected ? 'Online' : 'Offline'} · last synced {status.lastSyncedAt ? ago(status.lastSyncedAt.toISOString()) : 'not yet'}</T>
         <T testID="sync-outbox" bold style={{ color: pending.size ? colors.waiting : colors.ok }}>
           {!pending.checked ? 'Checking what is waiting to send…' : pending.size ? `${pending.size} change${pending.size === 1 ? '' : 's'} on this phone waiting to send` : 'Everything from this phone has been sent'}
@@ -358,7 +359,7 @@ export function MoreTab() {
       <PrivacyCard serverUrl={serverUrl} />
 
       <Card>
-        <Label>About</Label>
+        <HelpLabel help="appAbout">About</HelpLabel>
         <T small>SamalaCare holds your family's own know-how about {c.ramName}. It gives no medical advice and is not a medical service.</T>
         <T small>For a copy of your data, or to delete it, email the SamalaCare support team.</T>
       </Card>
@@ -387,7 +388,7 @@ function AiCard() {
   };
   return (
     <Card>
-      <Label>{services.platform === 'web' ? 'Small AI in this browser' : 'Small AI on this phone'}</Label>
+      <HelpLabel help="smallAi">{services.platform === 'web' ? 'Small AI in this browser' : 'Small AI on this phone'}</HelpLabel>
       {state === 'unsupported' ? <T small>{reason ?? 'This device is not strong enough for the small AI. Talk still works: it is sorted by the built-in reader.'}</T> : null}
       {state === 'missing' ? (
         services.platform === 'web'
@@ -502,7 +503,7 @@ function PhoneCheck() {
   };
   return (
     <Card testID="phone-check">
-      <Label>This phone</Label>
+      <HelpLabel help="thisPhone">This phone</HelpLabel>
       <T bold>{tier}</T>
       <T small>{tierText[tier]}</T>
       <T small mut>{facts.model} · {facts.osVersion} · {facts.ramGb ? `${facts.ramGb.toFixed(1)} GB memory` : ''}{facts.freeGb ? ` · ${facts.freeGb.toFixed(1)} GB free` : ''}</T>
@@ -523,7 +524,7 @@ function PrivacyCard({ serverUrl }: { serverUrl: string }) {
   }, [serverUrl]);
   return (
     <Card testID="privacy">
-      <Label>Privacy and your data</Label>
+      <HelpLabel help="privacy">Privacy and your data</HelpLabel>
       <T small>Only your care circle sees your family's information, each person only their part. The small AI runs on this phone. Location history is deleted after 30 days.</T>
       {email ? <T small>To get a copy of your family's information, or to have it deleted, write to <T small bold>{email}</T>.</T> : null}
       <Button variant="secondary" label="Read the privacy page" onPress={() => Linking.openURL(`${serverUrl.replace(/\/+$/, '')}/privacy`)} />

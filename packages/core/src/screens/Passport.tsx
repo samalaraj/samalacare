@@ -3,7 +3,7 @@ import { Platform, Pressable, Share, View } from 'react-native';
 import { useQuery } from '@powersync/react';
 import { useApp, useCircle } from '../app/AppContext';
 import { Button, Card, Field, Label, Notice, Row, Screen, T, Buttons } from '../ui/kit';
-import { Top } from '../ui/page';
+import { Top, HelpLabel } from '../ui/page';
 import { colors } from '../theme';
 import { Ev, parseJson } from '../logic/day';
 import { passportSuggestions, passportText, SECTIONS } from '../logic/passport';
@@ -84,7 +84,7 @@ export function Passport() {
       {kept.length ? <Button testID="passport-share" icon="📤" label="Share the passport" onPress={share} /> : null}
       {shared ? <Notice>{shared}</Notice> : null}
 
-      {suggestions.length ? <Label>New lines from your entries · {suggestions.length}</Label> : <T small mut>No new lines right now. They come as you log more about {c.ramName}.</T>}
+      {suggestions.length ? <HelpLabel help="passportNew">New lines from your entries · {suggestions.length}</HelpLabel> : <T small mut>No new lines right now. They come as you log more about {c.ramName}.</T>}
       {suggestions.map((s) => (
         <Card key={s.rule_key} testID={`suggest-${s.rule_key}`}>
           <T small bold mut>{SECTIONS.find(([k]) => k === s.section)?.[1]}</T>
