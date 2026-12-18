@@ -1,6 +1,10 @@
 # Adds a typed note with Talk, then checks it is on the home screen under Today's notes.
 appId: com.samalacare.app
 ---
+# The emulator sometimes shows "... isn't responding"; tap Wait if so.
+- tapOn:
+    text: "Wait"
+    optional: true
 - tapOn:
     id: "tab-home"
     optional: true
@@ -24,7 +28,6 @@ appId: com.samalacare.app
     visible:
       id: "talk-done"
     timeout: 30000
-- takeScreenshot: ${OUT}/${SHOT}-saved
 - tapOn:
     id: "talk-done"
 - scrollUntilVisible:
@@ -32,4 +35,3 @@ appId: com.samalacare.app
       text: ".*${WORDS}.*"
     direction: DOWN
     timeout: 30000
-- takeScreenshot: ${OUT}/${SHOT}-home

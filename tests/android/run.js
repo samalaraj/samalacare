@@ -12,13 +12,15 @@
 // Writes dist/android-report.md and screenshots to dist/android-shots.
 //
 // Needs: adb on PATH, maestro on PATH, Playwright (NODE_PATH), the server at BASE.
-// Run:  BASE=http://10.0.2.2 APK=dist/x.apk node tests/android/run.js
+// Run:  BASE=http://localhost:8080 APK=dist/x.apk node tests/android/run.js
+// The browser uses localhost (which it treats as secure, like https); the phone uses 10.0.2.2, the
+// emulator's address for this machine. The server gives a relative sync address so both work.
 
 const { execFileSync, spawnSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 const { chromium } = require('playwright');
-const BASE = (process.env.BASE || 'http://10.0.2.2').replace(/\/+$/, '');
+const BASE = (process.env.BASE || 'http://localhost:8080').replace(/\/+$/, '');
 process.env.BASE = BASE; // read by the family helpers below
 const fam = require('../e2e/families.js');
 
@@ -36,28 +38,65 @@ const check = (name, pass, detail = '') => {
   return !!pass;
 };
 
-const adb = (...args) => { try { return execFileSync('adb', args, { encoding: 'utf8' }).trim(); } catch (e) { return `ERR ${e.message}`; } };
-function flow(file, env, label) {
+const adb = (...args) => { try { return execFileSync('adb', args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }).trim(); } catch (e) { return `ERR ${e.message}`; } };
+function dismissNotResponding() {
+  if (!/isn't responding/.test(phoneText())) return false;
+  adb('shell', 'am', 'broadcast', '-a', 'android.intent.action.CLOSE_SYSTEM_DIALOGS');
+  spawnSync('maestro', ['test', path.join(__dirname, 'wait.yaml'), '--no-ansi'], { encoding: 'utf8', timeout: 60000 });
+  return true;
+}
+function flow(file, env, label, retry = true) {
   const args = ['test', path.join(__dirname, file), '--no-ansi'];
   for (const [k, v] of Object.entries({ OUT, ...env })) args.push('-e', `${k}=${v}`);
   const r = spawnSync('maestro', args, { encoding: 'utf8', timeout: 6 * 60000 });
   const log = `${r.stdout || ''}\n${r.stderr || ''}`;
   fs.writeFileSync(path.join(OUT, `${label}.log`), log);
+  if (r.status === 0) { try { fs.writeFileSync(path.join(OUT, `${label}.png`), execFileSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 64 * 1024 * 1024 })); } catch { /* ignore */ } }
+  if (r.status !== 0 && retry && dismissNotResponding()) {
+    console.log(`${label}: the emulator showed "isn't responding"; dismissed it and trying again`);
+    return flow(file, env, label, false);
+  }
   if (r.status !== 0) {
     console.log(log.split('\n').slice(-25).join('\n'));
     try { fs.writeFileSync(path.join(OUT, `${label}-failed.png`), execFileSync('adb', ['exec-out', 'screencap', '-p'])); } catch { /* ignore */ }
+    console.log(`Phone screen (${label}):`, phoneText());
+    const lc = adb('logcat', '-d').split('\n').filter((l) => !/Maestro|AccessibilityNode/.test(l) && /cleartext|ReactNativeJS|Network request|SocketTimeout|ECONN|could not reach|AndroidRuntime/i.test(l));
+    console.log(`Phone log (${label}), last lines:\n${lc.slice(-40).join('\n')}`);
   }
   return r.status === 0;
 }
+const PORT = new URL(BASE).port || '80';
+// The emulator reaches this machine at 10.0.2.2 (the browser uses localhost).
+const PHONE_SERVER = process.env.PHONE_SERVER || BASE.replace('localhost', '10.0.2.2');
 const offline = (on) => {
-  if (on) { adb('shell', 'cmd', 'connectivity', 'airplane-mode', 'enable'); adb('shell', 'svc', 'wifi', 'disable'); adb('shell', 'svc', 'data', 'disable'); }
-  else { adb('shell', 'cmd', 'connectivity', 'airplane-mode', 'disable'); adb('shell', 'svc', 'wifi', 'enable'); adb('shell', 'svc', 'data', 'enable'); }
+  // Airplane mode tells the app it is offline; blocking the port in the phone's firewall cuts the
+  // road to the server, including connections already open.
+  if (on) {
+    adb('shell', 'cmd', 'connectivity', 'airplane-mode', 'enable');
+    adb('shell', 'iptables', '-I', 'OUTPUT', '-p', 'tcp', '--dport', PORT, '-j', 'REJECT', '--reject-with', 'tcp-reset');
+  } else {
+    adb('shell', 'iptables', '-D', 'OUTPUT', '-p', 'tcp', '--dport', PORT, '-j', 'REJECT', '--reject-with', 'tcp-reset');
+    adb('shell', 'cmd', 'connectivity', 'airplane-mode', 'disable');
+  }
 };
-const canReachServer = () => !adb('shell', 'ping', '-c', '1', '-W', '3', BASE.replace(/^https?:\/\//, '').split(/[:/]/)[0]).startsWith('ERR');
+const canReachServer = () => {
+  const out = adb('shell', `(echo 'GET /api/health HTTP/1.0'; echo) | nc -w 3 10.0.2.2 ${PORT} 2>&1 | head -1`);
+  console.log('server from the phone:', out);
+  return /HTTP\/1\.\d \d{3}/.test(out); // any answer means the road to the server is open
+};
+/** The words and ids on the phone's screen right now, for the log. */
+function phoneText() {
+  adb('shell', 'uiautomator', 'dump', '/sdcard/ui.xml');
+  const xml = adb('shell', 'cat', '/sdcard/ui.xml');
+  const bits = [...xml.matchAll(/(?:text|resource-id|content-desc)="([^"]+)"/g)].map((m) => m[1]).filter((t) => !t.startsWith('android:'));
+  return `app running: ${adb('shell', 'pidof', PKG) || 'no'} | ${bits.join(' | ').slice(0, 1500)}`;
+}
+const browserText = async (who) => `${who.label}: ${(await who.p.locator('body').innerText().catch(() => '?')).replace(/\s+/g, ' ').slice(0, 600)}`;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+let browser;
 async function main() {
-  const browser = await chromium.launch();
+  browser = await chromium.launch();
   fam.setBrowser(browser);
 
   // ---- 1. Family in the browser ----
@@ -65,17 +104,28 @@ async function main() {
   const MUM = `9${RUN}70200`;
   const dad = await fam.person('Dad (browser, setup only)');
   const where = await fam.signUp(dad, DAD, '1357');
+  console.log('Dad after sign-up:', where);
   if (where === 'onboarding') await fam.onboard(dad, { n: 7, child: 'Ram', age: 20, parent: 'Dad' });
+  else console.log(await browserText(dad));
   await fam.addMember(dad, 'family', 'Mum', MUM);
+  // Keep Dad's browser open until the invite for Mum has reached the server.
+  await dad.t('tab-more').click();
+  const sent = await dad.t('sync-outbox').getByText('Everything from this phone has been sent').waitFor({ timeout: 90000 }).then(() => true, () => false);
+  if (!sent) console.log('Dad: invite not sent yet;', await browserText(dad));
   await dad.ctx.close();
   const mum = await fam.person('Mum (browser)');
-  check('family set up in the browser: Dad owns the circle, Mum joined', (await fam.signUp(mum, MUM)) === 'home');
+  const mumWhere = await fam.signUp(mum, MUM);
+  check('family set up in the browser: Dad owns the circle, Mum joined', mumWhere === 'home', mumWhere === 'home' ? '' : `${mumWhere}; ${await browserText(mum)}`);
 
   // ---- 2. Install and log in on the phone ----
   console.log('Installing', APK);
+  adb('root'); adb('wait-for-device');
+  check('phone can reach the test server', canReachServer());
   check('APK installs on Android 14', !adb('install', '-r', APK).startsWith('ERR'));
   for (const perm of ['POST_NOTIFICATIONS', 'RECORD_AUDIO', 'ACCESS_FINE_LOCATION', 'ACCESS_COARSE_LOCATION']) adb('shell', 'pm', 'grant', PKG, `android.permission.${perm}`);
-  if (!check('Dad logs in on the phone with his number and PIN', flow('login.yaml', { SERVER: BASE, PHONE: DAD, PIN: '1357' }, '01-login'))) throw new Error('could not log in on the phone');
+  await sleep(20000); // let a freshly started emulator settle
+  dismissNotResponding();
+  if (!check('Dad logs in on the phone with his number and PIN', flow('login.yaml', { SERVER: PHONE_SERVER, SERVER_SHOWN: PHONE_SERVER.replace(/^https?:\/\//, ''), PHONE: DAD, PIN: '1357' }, '01-login'))) throw new Error('could not log in on the phone');
 
   // ---- 3. Online note ----
   const online = `Online note ${RUN} ate well`;
@@ -109,9 +159,14 @@ async function main() {
   check("Dad's phone shows Mum's note", flow('sees.yaml', { TEXT: mums, TIMEOUT: 90000, SHOT: '11-mums-note' }, '11-mums-note'));
 
   await browser.close();
+  browser = undefined;
 }
 
-main().catch((e) => { check('test run finished', false, e.message.split('\n')[0]); }).finally(() => {
+main().catch(async (e) => {
+  console.error(e);
+  try { let i = 0; for (const ctx of browser.contexts()) for (const pg of ctx.pages()) await pg.screenshot({ path: path.join(OUT, `browser-stopped-${i++}.png`), fullPage: true }); } catch { /* ignore */ }
+  check('test run finished', false, e.message.split('\n')[0]);
+}).finally(() => {
   try { fs.writeFileSync(path.join(OUT, 'logcat.txt'), execFileSync('adb', ['logcat', '-d'], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })); } catch { /* ignore */ }
   const passed = results.filter((r) => r.pass).length;
   const md = [`# Android phone test`, '', `${passed} of ${results.length} checks passed.`, '', '| Result | Check |', '|---|---|',

@@ -1,0 +1,6 @@
+# Taps "Wait" on an "... isn't responding" box.
+appId: com.samalacare.app
+---
+- tapOn:
+    text: "Wait"
+    optional: true

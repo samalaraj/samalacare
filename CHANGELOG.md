@@ -24,6 +24,11 @@ The browser version shows its version and the date and time it was built, in the
   words to Ram's phone or the caregiver.
 - **Adding a family member straight after setup.** It no longer fails silently while the circle is
   still getting ready; it says so and works a moment later.
+- **Sending after the internet comes back.** If changes are still waiting about 40 seconds after
+  the server can be reached again, the app opens a fresh connection so they send straight away.
+  Before, a phone could keep a dead connection and show "Sending 3 changes…" for minutes.
+- **Server address box.** Tapping it now selects the whole address, so typing a new one replaces
+  it, and an address that isn't valid is refused instead of saved.
 - **Tested with 5 families.** A repeatable test (tests/e2e/families.js) sets up 5 families, each
   with 2 or 3 family members, the person being cared for and in two families a caregiver, and checks
   notes online and offline, who sees what, and that no family ever receives another family's data.

@@ -13,7 +13,7 @@ export class SamalaConnector implements PowerSyncBackendConnector {
     try {
       const t = await this.api.syncToken();
       // The server gives its public PowerSync address; a relative one is resolved against the API address.
-      const endpoint = /^https?:\/\//.test(t.powersync_url) ? t.powersync_url : this.api.url(t.powersync_url);
+      const endpoint = /^https?:\/\//.test(t.powersync_url) ? t.powersync_url : this.api.url(t.powersync_url).replace(/\/+$/, ''); // a relative address, such as /, uses this server
       return { endpoint, token: t.token, expiresAt: new Date(t.expires_at) };
     } catch (e) {
       if (e instanceof ApiError && e.status === 401) this.onSignedOut();

@@ -106,7 +106,8 @@ async function signUp(who, number, pin) {
   await t('verify').click();
   // Then, depending on the person: set a PIN, skip the backup email, and land in the app.
   let pinDone = false;
-  for (let i = 0; i < 40; i++) {
+  const tries = Number(process.env.SIGNUP_WAIT_MS || 20000) / 500;
+  for (let i = 0; i < tries; i++) {
     if (pin && !pinDone && await t('new-pin').isVisible().catch(() => false)) {
       await t('new-pin').fill(pin); await t('new-pin-2').fill(pin); await t('save-pin').click();
       pinDone = true; await t('new-pin').waitFor({ state: 'detached', timeout: 15000 }).catch(() => undefined); continue;

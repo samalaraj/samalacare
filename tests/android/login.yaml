@@ -1,11 +1,20 @@
 # Points the app at the test server, then logs in with a mobile number and PIN.
 appId: com.samalacare.app
 ---
+# The emulator sometimes shows "... isn't responding"; tap Wait if so.
+- tapOn:
+    text: "Wait"
+    optional: true
 - launchApp
 - extendedWaitUntil:
     visible:
-      id: "server-link"
+      id: "log-in"
     timeout: 90000
+- scrollUntilVisible:
+    element:
+      id: "server-link"
+    direction: DOWN
+    timeout: 20000
 - tapOn:
     id: "server-link"
 - tapOn:
@@ -15,6 +24,15 @@ appId: com.samalacare.app
 - hideKeyboard
 - tapOn:
     id: "server-save"
+- extendedWaitUntil:
+    visible:
+      id: "log-in"
+    timeout: 20000
+- scrollUntilVisible:
+    element:
+      text: "Server: ${SERVER_SHOWN} · Change"
+    direction: DOWN
+    timeout: 10000
 - tapOn:
     id: "log-in"
 - tapOn:
@@ -41,4 +59,3 @@ appId: com.samalacare.app
     visible:
       id: "talk"
     timeout: 120000
-- takeScreenshot: ${OUT}/01-home-after-login
