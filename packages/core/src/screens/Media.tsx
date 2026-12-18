@@ -2,7 +2,8 @@ import React, { useEffect, useState } from 'react';
 import { Image, Pressable, Text, View } from 'react-native';
 import { useQuery } from '@powersync/react';
 import { useApp, useCircle } from '../app/AppContext';
-import { Button, Card, Label, Notice, Row, Screen, T } from '../ui/kit';
+import { Button, Card, Label, Notice, Row, Screen, T, Buttons } from '../ui/kit';
+import { Top } from '../ui/page';
 import { colors } from '../theme';
 import { updateMedia, uuid } from '../data/actions';
 
@@ -110,15 +111,14 @@ export function ManageMedia() {
   };
   return (
     <Screen>
-      <Button variant="ghost" label="‹ Back" onPress={back} />
-      <T title>{c.ramName}'s space</T>
+      <Top title={`${c.ramName}'s space`} help="media" />
       <T mut>Photos, videos and music for {c.ramName}. They are kept on his phone, so they open with no internet.</T>
       {services.media ? (
-        <Row>
-          <Button testID="add-photo" variant="secondary" label="Photo" icon="🖼️" style={{ flex: 1 }} busy={busy === 'photo'} onPress={() => add('photo')} />
-          <Button testID="add-video" variant="secondary" label="Video" icon="🎬" style={{ flex: 1 }} busy={busy === 'video'} onPress={() => add('video')} />
-          <Button testID="add-audio" variant="secondary" label="Music" icon="🎵" style={{ flex: 1 }} busy={busy === 'audio'} onPress={() => add('audio')} />
-        </Row>
+        <Buttons>
+          <Button testID="add-photo" variant="secondary" label="Photo" icon="🖼️" busy={busy === 'photo'} onPress={() => add('photo')} />
+          <Button testID="add-video" variant="secondary" label="Video" icon="🎬" busy={busy === 'video'} onPress={() => add('video')} />
+          <Button testID="add-audio" variant="secondary" label="Music" icon="🎵" busy={busy === 'audio'} onPress={() => add('audio')} />
+        </Buttons>
       ) : <Notice>Adding files is not available on this device.</Notice>}
       {msg ? <Notice tone={msg.tone}>{msg.text}</Notice> : null}
       <Label>{items.length} item{items.length === 1 ? '' : 's'}</Label>

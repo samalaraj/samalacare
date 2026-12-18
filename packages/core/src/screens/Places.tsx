@@ -3,7 +3,8 @@ import { Linking, Switch, View } from 'react-native';
 import { useQuery } from '@powersync/react';
 import { useApp, useCircle } from '../app/AppContext';
 import { Button, Card, Chip, Chips, Field, Label, Notice, Row, Screen, T } from '../ui/kit';
-import { colors } from '../theme';
+import { Top } from '../ui/page';
+import { colors, WEB_SWITCH } from '../theme';
 import { ago, clock } from '../logic/day';
 import { WEEK_DAYS } from '../logic/care';
 import { findTime, hm, minutesOf, showTime } from '../logic/parser';
@@ -74,8 +75,7 @@ export function Places() {
   if (editing)
     return (
       <Screen>
-        <Button variant="ghost" label="‹ Back" onPress={() => setEditing(null)} />
-        <T title>{editing.id ? 'Change place' : 'New safe place'}</T>
+        <Top title={editing.id ? 'Change place' : 'New safe place'} help="places" onBack={() => setEditing(null)} />
         <Field testID="place-name" label="Name" value={editing.name} onChangeText={(v) => setEditing({ ...editing, name: v })} placeholder="School" />
         <Label>Where is it?</Label>
         {services.location ? <Button testID="place-here" variant="secondary" icon="📍" label="Use where I am now" busy={busy} onPress={useHere} /> : null}
@@ -97,8 +97,7 @@ export function Places() {
 
   return (
     <Screen>
-      <Button variant="ghost" label="‹ Back" onPress={back} />
-      <T title>Where is {c.ramName}</T>
+      <Top title="Safe places" sub={`Where is ${c.ramName}`} help="places" />
       {asking ? (
         <Card tint={colors.warnBg}>
           <T bold>Share location from {c.ramName}'s phone?</T>
@@ -109,7 +108,7 @@ export function Places() {
       ) : (
         <Row>
           <T style={{ flex: 1 }}>Location from {c.ramName}'s phone</T>
-          <Switch testID="location-on" value={on} onValueChange={(v) => { if (v) setAsking(true); else if (db && c.circleId && c.actor) setLocationOn(db, c.circleId, c.actor.personId, false); }} />
+          <Switch trackColor={{ true: colors.pri, false: colors.line }} thumbColor="#FFFFFF" {...WEB_SWITCH} testID="location-on" value={on} onValueChange={(v) => { if (v) setAsking(true); else if (db && c.circleId && c.actor) setLocationOn(db, c.circleId, c.actor.personId, false); }} />
         </Row>
       )}
       {on ? (

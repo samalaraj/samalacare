@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, Animated, Easing, Pressable, Text, View } from 'react-native';
 import { useApp, useCircle } from '../app/AppContext';
-import { Button, Card, Gap, Row, Screen, Stars, T } from '../ui/kit';
+import { Button, Card, Gap, Row, Screen, Stars, T, Buttons } from '../ui/kit';
 import { colors } from '../theme';
 import { iconFor } from '../logic/icons';
 import { minutesOf, showTime } from '../logic/parser';
@@ -118,15 +118,15 @@ export function RamApp() {
       ) : null}
 
       {nowItem ? <Button testID="ram-done" big variant="ok" icon="✓" label={`Done with ${nowItem.label}`} onPress={doneWith} /> : null}
-      <Row>
-        <Button testID="ram-calm" label="Calm" icon="🌿" variant="secondary" style={{ flex: 1 }} onPress={() => { if (db && c.actor) addEvent(db, c.actor, { kind: 'calm_open', ramVisible: true }); setView('calm'); }} />
-        <Button testID="ram-help" label="I need help" icon="🙋" variant="secondary" style={{ flex: 1 }} onPress={needHelp} />
-      </Row>
+      <Buttons>
+        <Button testID="ram-calm" label="Calm" icon="🌿" variant="secondary" onPress={() => { if (db && c.actor) addEvent(db, c.actor, { kind: 'calm_open', ramVisible: true }); setView('calm'); }} />
+        <Button testID="ram-help" label="I need help" icon="🙋" variant="secondary" onPress={needHelp} />
+      </Buttons>
       <RamSays />
-      <Row>
-        <Button testID="ram-space" variant="secondary" icon="🖼️" label="My space" style={{ flex: 1 }} onPress={() => setView('space')} />
-        {hour >= 15 ? <Button testID="ram-story" variant="secondary" icon="📖" label="My day" style={{ flex: 1 }} onPress={() => setView('story')} /> : null}
-      </Row>
+      <Buttons>
+        <Button testID="ram-space" variant="secondary" icon="🖼️" label="My space" onPress={() => setView('space')} />
+        {hour >= 15 ? <Button testID="ram-story" variant="secondary" icon="📖" label="My day" onPress={() => setView('story')} /> : null}
+      </Buttons>
       <Button testID="ram-help-card" variant="ghost" icon="🪪" label="My help card" onPress={() => setView('help')} />
     </Screen>
   );

@@ -105,14 +105,14 @@ export function ParentHome() {
   return (
     <Screen>
       {sos ? (
-        <Card tint="#F6E3DC" onPress={() => go('sos')} testID="sos-open-card">
+        <Card tint={colors.sosTint} onPress={() => go('sos')} testID="sos-open-card">
           <T bold style={{ color: colors.sos }}>SOS open since {clock(sos.at)}</T>
           <T small>Opened by {sos.by_name}. Tap to see the calm plan.</T>
         </Card>
       ) : null}
 
       {needs.filter((n) => n.key === 'help' || n.key === 'fence').map((n) => (
-        <Card key={'top-' + n.key} tint="#F6E3DC" onPress={() => openNeed(n.key)} testID={`urgent-${n.key}`}>
+        <Card key={'top-' + n.key} tint={colors.sosTint} onPress={() => openNeed(n.key)} testID={`urgent-${n.key}`}>
           <T bold style={{ color: colors.sos }}>{n.title}</T>
           <T small>{n.detail}</T>
         </Card>

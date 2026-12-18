@@ -208,7 +208,7 @@ async function main() {
     const ram = await person(`F${f.n} ${f.child}`);
     await owner.t('tab-circle').click(); await owner.t('setup-ram-phone').click(); await owner.t('make-pair-code').click();
     const code = (await owner.t('pair-code-card').innerText()).replace(/\D/g, '');
-    await owner.p.getByText('‹ Back').first().click().catch(() => undefined);
+    await owner.t('back').click().catch(() => undefined);
     await owner.t('tab-home').click();
     await ram.p.goto(BASE + '/'); await ram.t('who-cared').click(); await ram.t('pair-code').fill(code); await ram.t('pair').click();
     await ram.p.waitForTimeout(4000);
@@ -294,7 +294,7 @@ async function main() {
   {
     const { owner, members } = fams[0];
     const a = owner, b = members[0];
-    for (const x of [a, b]) { await x.t('tab-ram').click(); await x.p.waitForTimeout(1500); await x.ctx.setOffline(true); await x.t('edit-plan').click(); await x.t('plan-early').waitFor(); }
+    for (const x of [a, b]) { await x.t('tab-ram').click(); await x.p.waitForTimeout(1500); await x.ctx.setOffline(true); await x.t('open-plan').click(); await x.t('plan-early').waitFor(); }
     await a.t('plan-early').fill(`Covers ears (parent offline ${RUN})`); await a.t('plan-save').click();
     await b.t('plan-early').fill(`Rocks and hums (member offline ${RUN})`); await b.t('plan-save').click();
     await a.ctx.setOffline(false); await a.p.waitForTimeout(8000);

@@ -4,6 +4,19 @@ Each Android build is named `SamalaCare-android-v<version>-build<number>.apk`. T
 build number are also shown in the app: at the bottom of the log-in screen, and under **More**.
 The browser version shows its version and the date and time it was built, in the same places.
 
+## 0.7.0: new design (round 1 of the phase 2 changes)
+
+- **Stronger blue.** The pale palette is replaced by a clearer, confident blue on soft white. SOS stays warm red.
+- **One solid bar at the top of every screen** with Back, the screen's name, ⓘ and SOS. Text no longer scrolls
+  under the offline note, and the old blank strip plus "‹ Back" row is gone.
+- **Ram's tab is a grid of tiles:** Profile, Timeline, Usual day, Calm plan, Care Passport, Safe places,
+  Photos & music, Sessions, Help card and Rewards. Tap a tile to open it.
+- **ⓘ help everywhere.** Each tile and each screen has a small ⓘ. On the web, hovering shows one line; tapping
+  (or clicking) opens a short guide: what the screen is for, what to do, and what each button does.
+- **No more squashed buttons.** Rows of buttons wrap onto a new line on narrow phones instead of breaking
+  words ("Kee / p"), and text stops growing past a readable size when the phone's font size is set very large.
+- Switches use the app's blue; the care circle and More screens no longer show their title twice.
+
 ## Unreleased: test fixes (see docs/TEST_REPORT.md)
 
 - **Logging out no longer loses notes** that had not been sent yet; it sends them first, or asks.

@@ -3,6 +3,7 @@ import { Pressable, View } from 'react-native';
 import { useQuery } from '@powersync/react';
 import { useApp, useCircle } from '../app/AppContext';
 import { Button, Card, Chip, Chips, Field, Label, Notice, Row, Screen, T } from '../ui/kit';
+import { Top } from '../ui/page';
 import { colors } from '../theme';
 import { addEvent } from '../data/actions';
 import { clock, Ev, parseJson } from '../logic/day';
@@ -41,8 +42,7 @@ export function SessionForm() {
 
   return (
     <Screen>
-      <Row><Button variant="ghost" label="‹ Back" onPress={back} /></Row>
-      <T title>Session with {c.ramName}</T>
+      <Top title={`Session with ${c.ramName}`} help="session" />
       <Label>Type</Label>
       <Chips>{SESSION_TYPES.map((t) => <Chip key={t} label={t} on={type === t} onPress={() => setType(t)} testID={`session-type-${t}`} />)}</Chips>
       <Label>Goals worked on</Label>

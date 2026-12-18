@@ -138,7 +138,7 @@ const tokenOf = (w) => w.p.evaluate(() => JSON.parse(localStorage.getItem('samal
   await ram.p.waitForTimeout(2500);
 
   // ---------- 6. places ----------
-  await owner.p.getByText('‹ Back').first().click();
+  await owner.t('back').click();
   await owner.t('tab-ram').click(); await owner.t('open-places').click();
   await owner.t('location-on').click().catch(async () => { await owner.p.locator('[role=switch]').first().click(); });
   await owner.t('location-yes').click();
@@ -149,7 +149,7 @@ const tokenOf = (w) => w.p.evaluate(() => JSON.parse(localStorage.getItem('samal
   await owner.t('place-save').click();
   await owner.t('place-School').waitFor().catch(() => undefined);
   check('a safe place can be added from a Google Maps link', await visible(owner, 'place-School'), (await body(owner)).replace(/\n+/g, ' ').slice(0, 300));
-  await owner.p.getByText('‹ Back').first().click();
+  await owner.t('back').click();
 
   // ---------- 7. passport ----------
   await owner.t('open-passport').click();
@@ -159,7 +159,7 @@ const tokenOf = (w) => w.p.evaluate(() => JSON.parse(localStorage.getItem('samal
   await owner.p.waitForTimeout(800);
   check('keeping a suggested line moves it into the passport', !(await visible(owner, 'keep-calm:profile')));
   if (await visible(owner, 'passport-share')) check('passport can be shared as text', true);
-  await owner.p.getByText('‹ Back').first().click();
+  await owner.t('back').click();
 
   // ---------- 8. help card and public QR page ----------
   await owner.t('open-help-card').click();

@@ -5,6 +5,7 @@ import type { PlatformServices } from '../services';
 import { colors } from '../theme';
 import { Gap, Screen, T } from '../ui/kit';
 import { Header, OfflineStrip, TabBar } from '../ui/parts';
+import { Frame } from '../ui/page';
 import { greeting } from '../logic/day';
 import { SignIn } from '../screens/SignIn';
 import { BackupEmail, Onboarding } from '../screens/Onboarding';
@@ -85,7 +86,7 @@ function ParentShell() {
   const title = tab === 'home' ? `${greeting()}, ${c.myName}` : tab === 'ram' ? c.ramName : tab === 'circle' ? 'Care circle' : 'More';
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
-      <Header title={title} />
+      <Header title={title} help={tab === 'home' ? 'home' : tab === 'ram' ? 'ram' : tab === 'circle' ? 'circle' : 'more'} />
       <OfflineStrip waiting={pending.size} />
       <View style={{ flex: 1 }}>
         {tab === 'home' ? <ParentHome /> : tab === 'ram' ? <RamTab /> : tab === 'circle' ? <CircleTab /> : <MoreTab />}
@@ -98,11 +99,7 @@ function ParentShell() {
 function Wrap({ children }: { children: React.ReactNode }) {
   const pending = usePending();
   return (
-    <View style={{ flex: 1, backgroundColor: colors.bg }}>
-      <Header title="" />
-      <OfflineStrip waiting={pending.size} />
-      {children}
-    </View>
+    <Frame strip={<OfflineStrip waiting={pending.size} />}>{children}</Frame>
   );
 }
 

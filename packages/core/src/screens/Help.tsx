@@ -3,8 +3,9 @@ import { Switch, View } from 'react-native';
 import { useQuery } from '@powersync/react';
 import { useApp, useCircle } from '../app/AppContext';
 import { Button, Card, Chip, Chips, Field, Label, Notice, Row, Screen, T } from '../ui/kit';
+import { Top } from '../ui/page';
 import { Qr } from '../ui/Qr';
-import { colors } from '../theme';
+import { colors, WEB_SWITCH } from '../theme';
 import { parseJson } from '../logic/day';
 import { DEFAULT_HELP, HelpCardDraft, saveHelpCard } from '../data/actions';
 import { ApiError } from '../data/api';
@@ -90,7 +91,7 @@ export function ShowHelpCard() {
   const h = useHelpCard(c.circleId, c.ramName);
   return (
     <Screen>
-      <Row><Button variant="ghost" label="‹ Back" onPress={back} /></Row>
+      <Top title="Help card" help="showHelp" />
       <HelpCardView ramName={c.ramName} h={h} onCall={(p) => services.phone.call(p)} />
     </Screen>
   );
@@ -127,11 +128,10 @@ export function EditHelpCard() {
     } finally { setBusy(false); }
   };
 
-  if (!loaded) return <Screen><Row><Button variant="ghost" label="‹ Back" onPress={back} /></Row><T mut>Loading…</T></Screen>;
+  if (!loaded) return <Screen><Top title="Help card" help="helpCard" /><T mut>Loading…</T></Screen>;
   return (
     <Screen>
-      <Row><Button variant="ghost" label="‹ Back" onPress={back} /></Row>
-      <T title>{c.ramName}'s help card</T>
+      <Top title={`${c.ramName}'s help card`} help="helpCard" />
       <T mut>For strangers who find {c.ramName} upset or alone: a shopkeeper, a bus conductor, the police. Keep it short. Only this card is ever shown to them.</T>
       <Field testID="help-know" label="What should they know?" value={f.know} onChangeText={(v) => setF({ ...f, know: v })} multiline />
       <Field testID="help-helps" label="What helps?" value={f.helps} onChangeText={(v) => setF({ ...f, helps: v })} multiline />
@@ -141,7 +141,7 @@ export function EditHelpCard() {
         <Chips>{people.map((m) => <Chip key={m.id} label={`${f.contacts.includes(m.id) ? `${f.contacts.indexOf(m.id) + 1}. ` : ''}${m.display_name}`} on={f.contacts.includes(m.id)} onPress={() => toggle(m.id)} testID={`help-contact-${m.display_name}`} />)}</Chips>
       ) : <T small mut>Add a mobile number for yourself or family in Care circle first.</T>}
       <T small mut>If you choose no one, the first two people with a number are shown.</T>
-      <Row><T style={{ flex: 1 }}>Show on the lock screen of {c.ramName}'s phone (Android)</T><Switch value={f.on_lock === 1} onValueChange={(v) => setF({ ...f, on_lock: v ? 1 : 0 })} /></Row>
+      <Row><T style={{ flex: 1 }}>Show on the lock screen of {c.ramName}'s phone (Android)</T><Switch trackColor={{ true: colors.pri, false: colors.line }} thumbColor="#FFFFFF" {...WEB_SWITCH} value={f.on_lock === 1} onValueChange={(v) => setF({ ...f, on_lock: v ? 1 : 0 })} /></Row>
       <Button testID="help-save" label="Save" onPress={save} />
 
       <Card>

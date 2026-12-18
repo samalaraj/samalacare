@@ -1,28 +1,29 @@
-// Pale, calm design tokens from the V03 / V28 demos. One palette for everyone (no theme picker).
+// Calm but clear design tokens: a confident blue on soft white. One palette for everyone (no theme picker).
 
 export const colors = {
-  bg: '#F5F8FB',
+  bg: '#F2F6FC',
   card: '#FFFFFF',
-  ink: '#22313F',
-  body: '#3F4C5A',
-  mut: '#5B6B7A',
-  line: '#DCE5EE',
-  tint: '#E4EEF6',
-  pri: '#3A6788',
-  priDark: '#2C5470',
+  ink: '#132339',
+  body: '#33445A',
+  mut: '#536379',
+  line: '#D3DEEC',
+  tint: '#E2ECFA',
+  pri: '#1D5FB4',
+  priDark: '#154A8E',
   onPri: '#FFFFFF',
-  sos: '#A9533B',
-  ok: '#2F6A52',
-  okTint: '#E6F2EC',
-  star: '#C9971C',
-  starOff: '#D5DDE5',
-  warnBg: '#FFF6E5',
-  warnLine: '#EAD9B0',
-  warnInk: '#5A4A1E',
+  sos: '#C4402B',
+  sosTint: '#FBE6E1',
+  ok: '#1C7A54',
+  okTint: '#E1F3EA',
+  star: '#C98A06',
+  starOff: '#D3DCE6',
+  warnBg: '#FFF4DB',
+  warnLine: '#EBCF8E',
+  warnInk: '#5A4510',
   waiting: '#8A6A1E',
-  calm: '#EEF4F9',
-  calmCircle: '#D7E5F0',
-  calmInk: '#2C5470',
+  calm: '#EAF1FB',
+  calmCircle: '#CFE0F6',
+  calmInk: '#154A8E',
 } as const;
 
 export const font = {
@@ -41,3 +42,6 @@ export const size = {
   pad: 16,
   touch: 48, // minimum touch size
 };
+
+/** react-native-web paints the "on" thumb of a Switch teal unless told otherwise. */
+export const WEB_SWITCH = { activeThumbColor: '#FFFFFF', activeTrackColor: colors.pri } as object;

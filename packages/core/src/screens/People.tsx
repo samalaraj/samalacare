@@ -2,7 +2,8 @@ import React, { useEffect, useState } from 'react';
 import { Platform, Switch, View } from 'react-native';
 import { useApp, useCircle } from '../app/AppContext';
 import { Button, Card, Chip, Chips, Field, Label, Notice, Row, Screen, T } from '../ui/kit';
-import { colors } from '../theme';
+import { Top } from '../ui/page';
+import { colors, WEB_SWITCH } from '../theme';
 import { removeMember, setShift, updateMembership } from '../data/actions';
 import { WEEK_DAYS } from '../logic/care';
 import { findTime, hm, minutesOf, showTime } from '../logic/parser';
@@ -32,7 +33,7 @@ export function EditMember() {
     }
   }, [m?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (!m) return <Screen><Row><Button variant="ghost" label="‹ Back" onPress={back} /></Row><T mut>This person is no longer in the circle.</T></Screen>;
+  if (!m) return <Screen><Top title="Person" help="editMember" /><T mut>This person is no longer in the circle.</T></Screen>;
   const isSelf = m.person_id === c.actor?.personId;
   const digits = phone.replace(/\D/g, '');
   const phoneChanged = phone.trim() !== (m.phone ?? '');
@@ -52,8 +53,7 @@ export function EditMember() {
 
   return (
     <Screen>
-      <Row><Button variant="ghost" label="‹ Back" onPress={back} /></Row>
-      <T title>{m.display_name}</T>
+      <Top title={m.display_name ?? ''} help="editMember" />
       {done ? (
         <>
           <Card tint={colors.okTint}><T style={{ color: colors.ok }}>{done}</T></Card>
@@ -80,7 +80,7 @@ export function EditMember() {
           ) : null}
           <Field testID="member-phone" label="Mobile number for calls and SOS texts" value={phone} onChangeText={setPhone} keyboardType="phone-pad" />
           {m.status === 'invited' ? <T small mut>They haven't signed in yet. The new number is the one they sign in with.</T> : null}
-          <Row><T style={{ flex: 1 }}>Tell them straight away when SOS is used</T><Switch value={alerts} onValueChange={setAlerts} /></Row>
+          <Row><T style={{ flex: 1 }}>Tell them straight away when SOS is used</T><Switch trackColor={{ true: colors.pri, false: colors.line }} thumbColor="#FFFFFF" {...WEB_SWITCH} value={alerts} onValueChange={setAlerts} /></Row>
           {error ? <Notice tone="warn">{error}</Notice> : null}
           <Button testID="member-save" label="Save" disabled={phoneChanged && digits.length < 10} onPress={save} />
           {!isSelf && m.role !== 'owner' && m.role !== 'ram' && c.role === 'owner' ? (
@@ -129,8 +129,7 @@ export function ChangeMobile() {
 
   return (
     <Screen>
-      <Row><Button variant="ghost" label="‹ Back" onPress={back} /></Row>
-      <T title>Change my mobile number</T>
+      <Top title="Change my mobile number" help="changeMobile" />
       {step === 'enter' ? (
         <>
           <T mut>Your Person ID and everything about Ram stay the same. Only the number you sign in with changes. This needs the internet.</T>

@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
 import { useQuery, useStatus } from '@powersync/react';
 import { useApp, useCircle } from '../app/AppContext';
-import { Button, Card, Chip, Chips, Field, Gap, Label, Notice, Row, Screen, T } from '../ui/kit';
+import { Button, Card, Chip, Chips, Field, Gap, Label, Notice, Row, Screen, T, Buttons } from '../ui/kit';
 import { colors } from '../theme';
 import { openSos, parseJson } from '../logic/day';
 import { addEvent } from '../data/actions';
@@ -121,10 +121,10 @@ export function Sos() {
             {planSteps.map((_, j) => <View key={j} style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: j === i ? colors.pri : colors.line }} />)}
           </Row>
         </Card>
-        <Row>
-          <Button testID="sos-done" label="Done" style={{ flex: 1 }} onPress={() => stepDone('done')} />
-          <Button testID="sos-didnt" label="Didn't help" variant="secondary" style={{ flex: 1 }} onPress={() => stepDone('didnt_help')} />
-        </Row>
+        <Buttons>
+          <Button testID="sos-done" label="Done" onPress={() => stepDone('done')} />
+          <Button testID="sos-didnt" label="Didn't help" variant="secondary" onPress={() => stepDone('didnt_help')} />
+        </Buttons>
         {i > 0 ? <Button variant="ghost" label="Previous step" onPress={() => setI(i - 1)} /> : null}
 
         {plan.data[0]?.avoid ? (
