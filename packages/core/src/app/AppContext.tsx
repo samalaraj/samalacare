@@ -2,7 +2,7 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 import type { AbstractPowerSyncDatabase } from '@powersync/common';
 import { PowerSyncContext, useQuery, useStatus } from '@powersync/react';
 import type { PlatformServices } from '../services';
-import { Api, MePerson } from '../data/api';
+import { Api, ApiError, MePerson } from '../data/api';
 import { SamalaConnector, countWaiting, sendWaiting } from '../data/connector';
 import { Button, Card, Gap, T } from '../ui/kit';
 import { View } from 'react-native';
@@ -60,6 +60,7 @@ export function AppProvider({ services, children, loading }: { services: Platfor
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
   const [blockedLogout, setBlockedLogout] = useState<number | null>(null);
   const sessionRef = useRef<Session | null>(null);
+  const watchdog = useRef<ReturnType<typeof setInterval> | null>(null);
   sessionRef.current = session;
 
   const api = useMemo(() => new Api(session?.serverUrl ?? serverUrl, () => sessionRef.current?.token ?? null), [session?.serverUrl, serverUrl]);
@@ -70,6 +71,26 @@ export function AppProvider({ services, children, loading }: { services: Platfor
     const connector = new SamalaConnector(connectorApi, () => { /* token revoked: keep local data, show sign-in on next start */ });
     database.connect(connector).catch(() => undefined);
     setDb(database);
+    // Watchdog: after the internet comes back, a phone can keep a dead connection open for minutes
+    // while changes wait. If changes have been waiting with no progress for about 40 seconds and
+    // the server answers, start a fresh connection so they send straight away.
+    if (watchdog.current) clearInterval(watchdog.current);
+    let lastKey = '';
+    let still = 0;
+    watchdog.current = setInterval(async () => {
+      try {
+        if (database.closed) { if (watchdog.current) clearInterval(watchdog.current); return; }
+        const rows = await database.getAll<{ id: number }>('SELECT id FROM ps_crud ORDER BY id LIMIT 1');
+        const key = rows.length ? String(rows[0].id) : '';
+        still = key && key === lastKey ? still + 1 : 0;
+        lastKey = key;
+        if (still < 2) return;
+        await connectorApi.health();
+        still = 0;
+        await database.disconnect();
+        database.connect(connector).catch(() => undefined);
+      } catch { /* still offline, or closing */ }
+    }, 20000);
   }, [services]);
 
   useEffect(() => {
@@ -105,7 +126,11 @@ export function AppProvider({ services, children, loading }: { services: Platfor
   const value: Ctx = {
     services, session, api, db, serverUrl,
     async setServerUrl(url) {
-      const clean = url.trim().replace(/\/+$/, '');
+      let clean = url.trim().replace(/\/+$/, '');
+      if (clean && !/^https?:\/\//i.test(clean)) clean = `https://${clean}`;
+      let ok = false;
+      try { const u = new URL(clean); ok = (u.protocol === 'https:' || u.protocol === 'http:') && !!u.hostname; } catch { /* not an address */ }
+      if (!ok) throw new ApiError("That address doesn't look right. It should look like https://care.example.in", 0);
       setServer(clean);
       await services.storage.set(SERVER_KEY, clean);
     },
@@ -135,6 +160,7 @@ export function AppProvider({ services, children, loading }: { services: Platfor
       }
       setBlockedLogout(null);
       try { await api.signOut(); } catch { /* offline: the server session simply expires */ }
+      if (watchdog.current) { clearInterval(watchdog.current); watchdog.current = null; }
       try { await db?.disconnectAndClear(); } catch { /* ignore */ }
       await services.storage.remove(SESSION_KEY);
       setDb(null);

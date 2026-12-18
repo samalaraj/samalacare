@@ -1,0 +1,108 @@
+name: Phone test
+
+# Real-phone test: runs the whole server on this machine, sets up a family (Dad and Mum) in a
+# browser, then drives the Android app on an emulator: notes online and offline, syncing,
+# closing and reopening, and Mum's notes reaching Dad's phone. Results: the run's Summary page,
+# and the "phone-test-..." artifact (report and screenshots).
+#
+# It runs after each Android build (from android.yml), and by itself when only the test changes,
+# using the latest Android build of the same branch.
+
+on:
+  workflow_call:
+    inputs:
+      run_id:
+        description: The Android app run whose APK to test
+        type: string
+        required: false
+  workflow_dispatch:
+  push:
+    paths: ['tests/android/**', 'tests/e2e/families.js', '.github/workflows/phone-test.yml']
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  phone-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Which Android build to test
+        id: build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          RUN="${{ inputs.run_id }}"
+          if [ -z "$RUN" ]; then
+            RUN=$(gh api "repos/${{ github.repository }}/actions/workflows/android.yml/runs?branch=${{ github.ref_name }}&per_page=20" \
+              --jq '[.workflow_runs[] | select(.status=="completed")][0].id')
+          fi
+          echo "Testing the APK from run $RUN"
+          echo "run=$RUN" >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: ${{ steps.build.outputs.run }}
+          github-token: ${{ github.token }}
+          pattern: SamalaCare-android-v*
+          merge-multiple: true
+          path: dist
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Start a test server on this machine (demo codes, no real texts)
+        run: |
+          cat > deploy/.env <<ENV
+          DOMAIN=:80
+          PUBLIC_URL=http://localhost:8080
+          HTTP_PORT=8080
+          HTTPS_PORT=8443
+          DB_PASSWORD=test-$(openssl rand -hex 12)
+          POWERSYNC_DB_PASSWORD=test-$(openssl rand -hex 12)
+          DEMO_CODES=true
+          SMS_MODE=demo
+          OPERATOR_NAME=Test operator
+          CONTACT_EMAIL=privacy@example.com
+          ENV
+          # The browser uses localhost:8080 and the phone 10.0.2.2:8080, so the sync address is
+          # given relative to whichever address the app used.
+          printf 'services:\n  api:\n    environment:\n      App__PowerSyncUrl: \"/\"\n' > deploy/docker-compose.test.yml
+          docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.test.yml up -d --build
+          for i in $(seq 1 60); do curl -fs http://localhost:8080/api/health && break; sleep 5; done
+          curl -fs http://localhost:8080/api/health || { docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.test.yml logs --tail 80; exit 1; }
+      - name: Install the browser (Playwright) and the phone driver (Maestro)
+        run: |
+          npm --prefix /tmp/pw install --no-audit --no-fund playwright
+          (cd /tmp/pw && npx playwright install --with-deps chromium)
+          curl -fsSL "https://get.maestro.mobile.dev" | bash
+          echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
+      - name: Allow the emulator to use hardware speed-up
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        env:
+          NODE_PATH: /tmp/pw/node_modules
+          BASE: http://localhost:8080
+          SIGNUP_WAIT_MS: "90000"
+          MAESTRO_CLI_NO_ANALYTICS: '1'
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          ram-size: 4096M
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
+          script: node tests/android/run.js
+      - name: Server logs (if something failed)
+        if: failure()
+        run: docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.test.yml logs --tail 150 api powersync
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: phone-test-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            dist/android-report.md
+            dist/android-shots
