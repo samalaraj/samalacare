@@ -6,10 +6,18 @@ appId: com.samalacare.app
     text: "Wait"
     optional: true
 - launchApp
+# On a fresh install the intro video comes first (intro.yaml checks it); skip it if it is showing.
+- extendedWaitUntil:
+    visible:
+      id: "log-in|intro-skip"
+    timeout: 90000
+- tapOn:
+    id: "intro-skip"
+    optional: true
 - extendedWaitUntil:
     visible:
       id: "log-in"
-    timeout: 90000
+    timeout: 30000
 - scrollUntilVisible:
     element:
       id: "server-link"

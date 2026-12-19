@@ -1,6 +1,6 @@
 # SamalaCare full feature checklist
 
-Checklist updated for version: 0.8.1
+Checklist updated for version: 0.8.3
 
 Every feature that works today is on this list, with the automatic test that checks it. The tests run
 on every pull request and on every push to `main`. If any check fails, the build fails and nothing goes
@@ -41,6 +41,17 @@ appear on this list.
 | P6 | Notifications (chimes, alerts) and start after restart | `tests/mobile/permissions.js` | A chime sounds at the next routine time |
 | P7 | No permission is removed by a plugin except READ_SMS and SEND_SMS | `tests/mobile/permissions.js` | |
 | P8 | iPhone has every permission text (microphone, speech, photos, location) | `tests/mobile/permissions.js` | |
+
+## Intro video (first open)
+
+| # | Feature | Automatic check | Real phone (fresh install, not an update) |
+|---|---|---|---|
+| V1 | First open on a new device: the 90-second intro video shows before anything else, with a Skip button (browser, Android, iPhone) | `tests/e2e/intro.js`; `tests/android/intro.yaml` (in `tests/android/run.js`) | Uninstall, install, open: the video plays with sound; the permission questions appear over it |
+| V2 | Skip goes to the log-in screen; the video does not show again on the next open | `tests/e2e/intro.js`; `tests/android/intro.yaml` | Tap Skip; close and reopen: log-in screen, no video |
+| V3 | Watch it again: "Watch the 90-second intro" on the log-in screen, "Watch the 90-second intro again" under More (keeps your place) | `tests/e2e/intro.js` | More > About > Watch again; Skip returns to More |
+| V4 | When the video ends it closes by itself; in the browser it plays silently with "Turn sound on" if the browser does not allow sound yet | `tests/e2e/intro.js` (in a browser that can play MP4) | Let it play to the end once |
+| V5 | The video is inside the app (plays with no internet) and served by the server at `/intro.mp4` in parts (iPhone Safari) | `tests/e2e/intro.js` | Airplane mode, fresh install: the video still plays |
+| V6 | Ram's own phone never plays it by itself, also after an update | `tests/e2e/intro.js` | Update Ram's phone: no video |
 
 ## Sign-in and accounts
 

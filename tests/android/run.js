@@ -2,7 +2,8 @@
 //
 // Runs on GitHub's Android emulator with the full server running on the same machine.
 //   1. Sets up a family in a browser: Dad (owner, with a PIN) and Mum.
-//   2. Installs the APK, points it at the test server and logs in as Dad.
+//   2. Installs the APK; the intro video shows first, Skip works and it does not show again.
+//      Points the app at the test server and logs in as Dad.
 //   3. Dad adds a note online: it must show under Today's notes, and Mum must see it.
 //   4. Turns the phone's internet off (airplane mode). Dad adds a note: it must show
 //      "waiting to send", More must say a change is waiting, and Mum must NOT have it yet.
@@ -136,6 +137,8 @@ async function main() {
   }
   await sleep(20000); // let a freshly started emulator settle
   dismissNotResponding();
+  // 0.8.3: a fresh install shows the intro video first, with Skip; it does not show on the next open.
+  check('fresh install: the intro video shows first with a Skip button, and not again on the next open', flow('intro.yaml', {}, '00-intro'));
   if (!check('Dad logs in on the phone with his number and PIN', flow('login.yaml', { SERVER: PHONE_SERVER, SERVER_SHOWN: PHONE_SERVER.replace(/^https?:\/\//, ''), PHONE: DAD, PIN: '1357' }, '01-login'))) throw new Error('could not log in on the phone');
 
   // ---- 3. Online note ----

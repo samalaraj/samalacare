@@ -4,6 +4,19 @@ Each Android build is named `SamalaCare-android-v<version>-build<number>.apk`. T
 build number are also shown in the app: at the bottom of the log-in screen, and under **More**.
 The browser version shows its version and the date and time it was built, in the same places.
 
+## 0.8.3: intro video on first open
+
+- **Intro video for parents.** The first time SamalaCare opens on a phone, iPhone or in the browser, the 90-second
+  welcome video plays before anything else, with a **Skip** button. It shows once per device; watch it again from
+  the log-in screen ("Watch the 90-second intro") or under **More**. It closes by itself when it ends.
+- The video is inside the phone app, so it plays with no internet. The browser app gets it from the server
+  (`/intro.mp4`). Browsers that do not allow sound yet play it silently with a "Turn sound on" button; the words
+  are on the video.
+- Ram's own phone never plays it by itself, also after an update.
+- **Tests:** new `tests/e2e/intro.js` (browser) and `tests/android/intro.yaml` (fresh install on the emulator).
+  The other browser tests start with the video already seen.
+- Version 0.8.3 because 0.8.2 (voice-to-text fix) is being prepared separately.
+
 ## 0.8.1: microphone, camera and documents
 
 - **Talk works again on Android.** A setting for the photo picker was removing the microphone permission from the app, so

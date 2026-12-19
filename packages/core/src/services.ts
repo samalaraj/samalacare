@@ -68,6 +68,12 @@ export interface PlatformServices {
   /** Facts about this device, for the minimum-phone check. */
   deviceFacts?(): Promise<DeviceFacts>;
 
+  /**
+   * The intro video for parents, bundled with the app. Plays from the start with sound where the
+   * device allows, fills its box (16:9) and calls onEnd when it finishes. Shown on first open.
+   */
+  IntroVideo?: ComponentType<{ onEnd: () => void }>;
+
   /** Registers a handler for the Android back button. Returns an unsubscribe function. */
   onBack?(handler: () => boolean): () => void;
 

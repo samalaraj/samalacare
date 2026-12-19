@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { View } from 'react-native';
 import { PowerSyncDatabase } from '@powersync/web';
 import { AppSchema, LocationServices, MediaServices, PickedFile, PlatformServices, SamalaApp, SpeechHandlers } from '@samalacare/core';
@@ -173,6 +173,39 @@ const webLocation: LocationServices = {
   async sharing() { return watchId !== null; },
 };
 
+/**
+ * The parents' intro video (served with the browser app). Browsers only let a page play sound by itself
+ * after the person has used the site, so it tries with sound and otherwise plays silently with a
+ * "Turn sound on" button. The words are on the video, so it works with the sound off.
+ */
+function WebIntro({ onEnd }: { onEnd: () => void }) {
+  const ref = useRef<HTMLVideoElement>(null);
+  const [muted, setMuted] = useState(false);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    const v = ref.current;
+    if (!v) return;
+    v.muted = false;
+    v.play().catch(() => { v.muted = true; setMuted(true); v.play().catch(() => undefined); });
+  }, []);
+  const soundOn = () => { const v = ref.current; if (!v) return; v.muted = false; setMuted(false); v.play().catch(() => undefined); };
+  return React.createElement('div', { style: { position: 'relative', width: '100%', height: '100%' } },
+    React.createElement('video', {
+      ref, src: '/intro.mp4', 'data-testid': 'intro-player', controls: true, playsInline: true, preload: 'auto',
+      onEnded: onEnd, onError: () => setFailed(true),
+      style: { width: '100%', height: '100%', objectFit: 'contain', background: '#22263A', display: 'block' },
+    }),
+    muted ? React.createElement('button', {
+      type: 'button', onClick: soundOn, 'data-testid': 'intro-sound',
+      style: { position: 'absolute', left: 12, top: 12, padding: '10px 16px', borderRadius: 14, border: 'none', background: '#FFFFFF', color: '#3A4C94', fontSize: 17, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' },
+    }, '🔊 Turn sound on') : null,
+    failed ? React.createElement('p', {
+      'data-testid': 'intro-failed',
+      style: { position: 'absolute', inset: 0, margin: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', textAlign: 'center', padding: 24, color: '#FFFFFF', fontSize: 17 },
+    }, 'The video could not play in this browser. Tap Skip to start.') : null,
+  );
+}
+
 function makeServices(): PlatformServices {
   const dbs = new Map<string, PowerSyncDatabase>();
   const serverUrl = process.env.NEXT_PUBLIC_SERVER_URL || window.location.origin;
@@ -190,6 +223,7 @@ function makeServices(): PlatformServices {
       return { id, platform: 'web', model: isMobile() ? 'Phone browser' : 'Computer browser', osVersion: navigator.userAgent.slice(0, 120), ramGb: mem ?? null, freeGb: free, abi64: null };
     },
     platform: 'web',
+    IntroVideo: WebIntro,
     // The browser app is served by the same server as the API.
     defaultServerUrl: process.env.NEXT_PUBLIC_SERVER_URL || window.location.origin,
     canChangeServer: false,

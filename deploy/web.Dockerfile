@@ -12,6 +12,8 @@ COPY packages/core packages/core
 COPY apps/web apps/web
 # The app's version number lives here.
 COPY apps/mobile/app.json apps/mobile/app.json
+# The intro video (one copy, shared with the phone app).
+COPY apps/mobile/assets/intro.mp4 apps/mobile/assets/intro.mp4
 RUN npm run build -w apps/web
 
 FROM caddy:2

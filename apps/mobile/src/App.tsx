@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo } from 'react';
+import React, { useEffect, useMemo, useRef } from 'react';
 import { BackHandler, Linking, Platform, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
@@ -217,6 +217,19 @@ let audio: ReturnType<typeof createAudioPlayer> | null = null;
 function PhoneVideo({ uri }: { uri: string }) {
   const player = useVideoPlayer(uri, (p) => { p.loop = false; });
   return <VideoView player={player} style={{ width: '100%', aspectRatio: 16 / 9, borderRadius: 16 }} nativeControls />;
+}
+
+/** The parents' intro video, bundled in the app so it plays with no internet. Shown on first open. */
+const INTRO_VIDEO = require('../assets/intro.mp4');
+function PhoneIntro({ onEnd }: { onEnd: () => void }) {
+  const ended = useRef(onEnd);
+  ended.current = onEnd;
+  const player = useVideoPlayer(INTRO_VIDEO, (p) => { p.loop = false; p.play(); });
+  useEffect(() => {
+    const sub = player.addListener('playToEnd', () => ended.current());
+    return () => sub.remove();
+  }, [player]);
+  return <VideoView player={player} style={{ width: '100%', height: '100%' }} contentFit="contain" nativeControls />;
 }
 
 /** Makes a phone photo small (about 150 KB): longest side 1280 px, smaller again if still big. */
@@ -454,6 +467,7 @@ function makeServices(): PlatformServices {
     },
     smsCode,
     onAction,
+    IntroVideo: PhoneIntro,
     onBack(handler) {
       const sub = BackHandler.addEventListener('hardwareBackPress', handler);
       return () => sub.remove();

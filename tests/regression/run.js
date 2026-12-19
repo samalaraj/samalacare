@@ -37,6 +37,7 @@ const SUITES = [
   { file: 'tests/e2e/phases.js', what: 'Browser: sign-up, setup, Talk, SOS, offline notes and log-out, PIN, Ram\'s phone, places, passport, help card, desk, privacy', before: restartApi },
   { file: 'tests/e2e/families.js', what: 'Browser: 5 families, who sees what, offline sync, caregivers on and off shift, two versions', before: restartApi },
   { file: 'tests/e2e/v8.js', what: 'Browser: place slots, "We\'re out", car trips, many photos, learning page, month by month', before: () => { restartApi(); seedDemo(); } },
+  { file: 'tests/e2e/intro.js', what: 'Browser: intro video on first open, Skip, not again, watch again from log-in and More, never on Ram\'s phone', before: restartApi },
   { file: 'tests/e2e/v81.js', what: 'Browser: Camera and Document buttons, documents family only, Show/Hide to Ram, programs refused, Open', before: restartApi },
 ];
 

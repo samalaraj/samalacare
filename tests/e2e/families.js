@@ -44,6 +44,8 @@ let browser;
 const pageErrors = [];
 async function person(label) {
   const ctx = await browser.newContext({ viewport: { width: 412, height: 900 }, timezoneId: 'Asia/Kolkata' });
+  // The intro video on first open is checked in tests/e2e/intro.js; here each person has already seen it.
+  await ctx.addInitScript(() => { try { localStorage.setItem('samalacare.intro.seen.v1', 'seen-in-test'); } catch { /* ignore */ } });
   const p = await ctx.newPage();
   p.on('pageerror', (e) => pageErrors.push(`${label}: ${e.message}`));
   const t = (id) => p.getByTestId(id);

@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Platform, View } from 'react-native';
 import { useApp } from '../app/AppContext';
+import { useIntro } from '../app/Intro';
 import { Button, Card, Field, Gap, Notice, Screen, T } from '../ui/kit';
 import { colors } from '../theme';
 import { Api, ApiError, MePerson } from '../data/api';
@@ -17,6 +18,7 @@ interface Pending { token: string; person: MePerson; isNew: boolean }
 
 export function SignIn() {
   const { api, services, signIn, serverUrl, setServerUrl } = useApp();
+  const intro = useIntro();
   const [step, setStep] = useState<Step | null>(null);
   const [purpose, setPurpose] = useState<Purpose>('login');
   const [kind, setKind] = useState<Kind>('mobile');
@@ -142,6 +144,7 @@ export function SignIn() {
           </Card>
           <Button testID="log-in" big icon="🔑" label="Log in" onPress={() => start('login')} />
           <Button testID="sign-up" variant="secondary" icon="✨" label="I'm new: sign up" onPress={() => start('signup')} />
+          {intro.available ? <Button testID="intro-replay" variant="ghost" icon="▶️" label="Watch the 90-second intro" onPress={intro.show} /> : null}
           <Gap h={16} />
           <T small mut center>Setting up a phone for someone your family looks after?</T>
           <Button testID="who-cared" variant="ghost" icon="🌟" label="Link this device with a code" onPress={() => chooseWho('cared')} />
