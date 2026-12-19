@@ -78,7 +78,11 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   check('it opens the video again', await t('intro').waitFor({ timeout: 5000 }).then(() => true, () => false));
   if (playable) {
     // The end of the video closes it by itself.
-    await t('intro-player').evaluate((v) => { v.muted = true; v.currentTime = Math.max(0, v.duration - 0.4); return v.play().catch(() => undefined); });
+    // This is a new player: wait until it knows how long the video is, then jump to the last moment.
+    await t('intro-player').evaluate((v) => new Promise((resolve) => {
+      const go = () => { v.muted = true; v.currentTime = Math.max(0, v.duration - 0.4); v.play().catch(() => undefined); resolve(); };
+      if (v.readyState >= 1 && Number.isFinite(v.duration)) go(); else v.addEventListener('loadedmetadata', go, { once: true });
+    }));
     check('when the video ends it closes by itself', await t('intro').waitFor({ state: 'detached', timeout: 10000 }).then(() => true, () => false));
   } else {
     await t('intro-skip').click();
