@@ -32,7 +32,7 @@ if (/launchCameraAsync|requestCameraPermissions|expo-camera/.test(src)) check('A
 else check('Android: camera not used (CAMERA may stay blocked)', true);
 
 // Nothing the app needs may be stripped by a plugin: only these may carry tools:node="remove"
-const allowedRemoved = ['READ_SMS', 'SEND_SMS', 'CAMERA'];
+const allowedRemoved = ['READ_SMS', 'SEND_SMS']; // CAMERA is used since 0.8.1 (Camera button), so it may no longer be removed
 const removed = [...manifest.matchAll(/android.permission.(\w+)"[^>]*tools:node="remove"/g)].map((m) => m[1]);
 for (const r of removed) check(`Android: ${r} is removed, which is not on the intended list`, allowedRemoved.includes(r));
 // A permission declared in app.json must reach the manifest

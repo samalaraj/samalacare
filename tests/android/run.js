@@ -9,6 +9,7 @@
 //   5. Internet back on: More must say everything is sent, and Mum must see the note.
 //   6. Closes and reopens the app: both notes must still be there.
 //   7. Mum adds a note in her browser: Dad's phone must show it.
+//   8. Ram's space on the phone has Photos, Camera, Video, Music and Document buttons.
 // Writes dist/android-report.md and screenshots to dist/android-shots.
 //
 // Needs: adb on PATH, maestro on PATH, Playwright (NODE_PATH), the server at BASE.
@@ -167,6 +168,9 @@ async function main() {
   const mums = `Mum note ${RUN} park walk`;
   await fam.addNote(mum, mums);
   check("Dad's phone shows Mum's note", flow('sees.yaml', { TEXT: mums, TIMEOUT: 90000, SHOT: '11-mums-note' }, '11-mums-note'));
+
+  // ---- 8. Ram's space (0.8.1: Camera and Document) ----
+  check("Ram's space on the phone has Photos, Camera, Video, Music and Document", flow('media.yaml', {}, '12-ram-space'));
 
   await browser.close();
   browser = undefined;

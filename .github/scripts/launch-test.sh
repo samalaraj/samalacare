@@ -39,10 +39,29 @@ PY
   [ -n "$XY" ] && adb shell input tap $XY
   sleep 3
 done
-MIC=$(adb shell dumpsys package $PKG | grep -E 'android.permission.RECORD_AUDIO: granted=true' | head -1)
-if [ "$ASKED" -lt 1 ] || [ -z "$MIC" ]; then
-  echo "::error title=Permissions not asked::On first open the app should ask for the microphone and notifications (asked $ASKED times; microphone granted: ${MIC:-no})"
+# A fresh install must end with the microphone, camera and notifications allowed, and must NOT
+# ask for location yet (location is asked only when the family turns it on).
+DUMP=$(adb shell dumpsys package $PKG)
+granted() { echo "$DUMP" | grep -qE "android.permission.$1: granted=true"; }
+FAILED=""
+for P in RECORD_AUDIO CAMERA POST_NOTIFICATIONS; do granted $P || FAILED="$FAILED $P"; done
+if [ "$ASKED" -lt 1 ] || [ -n "$FAILED" ]; then
+  echo "::error title=Permissions not asked::On first open the app should ask for the microphone, camera and notifications (asked $ASKED times; not allowed:${FAILED:- none})"
   exit 1
 fi
-echo "::notice title=Permissions::The app asked for permissions on first open ($ASKED dialogs) and the microphone is allowed."
+if granted ACCESS_FINE_LOCATION || granted ACCESS_BACKGROUND_LOCATION; then
+  echo "::error title=Location asked too early::A fresh install asked for location on first open; it should only ask when the family turns location on"
+  exit 1
+fi
+# Second open: it must not ask again.
+adb shell am force-stop $PKG
+adb shell monkey -p $PKG -c android.intent.category.LAUNCHER 1 >/dev/null
+sleep 12
+adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
+adb exec-out cat /sdcard/ui.xml > dist/ui2.xml 2>/dev/null || true
+if grep -q 'com.android.permissioncontroller' dist/ui2.xml; then
+  echo "::error title=Asked again::The app asked for permissions again on its second open"
+  exit 1
+fi
+echo "::notice title=Permissions::Fresh install: the app asked $ASKED times on first open; microphone, camera and notifications are allowed; location was not asked; nothing asked on the second open."
 echo "::notice title=Launch test::The app opened on Android 14 (emulator) and was still running after 30 seconds (pid $PID)."

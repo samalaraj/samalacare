@@ -26,7 +26,7 @@ const uid = () => crypto.randomUUID();
 const up = (token, batch) => call('/api/sync/upload', { token, body: { batch } });
 const put = (type, id, data) => ({ op: 'PUT', type, id, data });
 const patch = (type, id, data) => ({ op: 'PATCH', type, id, data });
-const sql = (q) => require('child_process').execSync(`docker exec pg psql -U samalacare -d samalacare -At -c "${q.replace(/"/g, '\\"')}"`).toString().trim();
+const sql = (q) => require('child_process').execSync(`docker exec ${process.env.PG_CONTAINER || 'pg'} psql -U samalacare -d samalacare -At -c "${q.replace(/"/g, '\\"')}"`).toString().trim();
 
 async function makeFamily(label) {
   const owner = await signup();
@@ -229,8 +229,11 @@ async function makeFamily(label) {
   r = await mediaPost(F.owner.token, F.circle, fd({ bytes: 'abc', type: 'image/png', name: 'a.png' }, { title: 'Pic' }));
   check('owner uploads a photo', r.status === 200 && r.j.kind === 'photo', JSON.stringify(r));
   const mid = r.j.id;
+  // Since 0.8.1 documents (PDF, Word, ...) are accepted; programs are refused (more in tests/api/media.js).
   r = await mediaPost(F.owner.token, F.circle, fd({ bytes: 'abc', type: 'application/pdf', name: 'a.pdf' }));
-  check('non-media file refused', r.status === 400);
+  check('a PDF is accepted as a document', r.status === 200 && r.j.kind === 'file', `status ${r.status} kind ${r.j.kind}`);
+  r = await mediaPost(F.owner.token, F.circle, fd({ bytes: 'abc', type: 'application/vnd.android.package-archive', name: 'a.apk' }));
+  check('a program (APK) is refused', r.status === 400, `status ${r.status}`);
   r = await mediaPost(outsider.token, F.circle, fd({ bytes: 'abc', type: 'image/png', name: 'a.png' }));
   check('stranger cannot upload media (403, not 500)', r.status === 403, `status ${r.status}`);
   r = await mediaPost(F.owner.token, F.circle, fd({ bytes: 'abc', type: 'image/png', name: 'a.png' }, { id: '../../etc/x' }));

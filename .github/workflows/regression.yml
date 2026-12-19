@@ -1,0 +1,97 @@
+name: Full feature checklist
+
+# Runs every check on docs/REGRESSION_CHECKLIST.md that does not need a phone, on every pull request
+# and every push to main. If any check fails, this run fails and the pull request must not be merged.
+# The phone checks (fresh install, permissions on first open, notes on the phone) run in
+# "Android app" (android.yml), which also runs on every pull request that touches the app or server.
+# Results: each job's Summary page, and the "regression-report-..." artifact.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  guard:
+    name: Checklist is up to date
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Every test is on the checklist, this version has a release note, code changes come with checks
+        env:
+          BASE_REF: ${{ github.event_name == 'pull_request' && github.base_ref || '' }}
+        run: node tests/regression/guard.js
+
+  permissions:
+    name: Phone permissions
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Microphone, camera, notifications, location and the iPhone texts are all in the app
+        run: node tests/mobile/permissions.js
+
+  server-and-browser:
+    name: Server and browser
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Start the whole server on this machine (demo codes, no real texts)
+        run: |
+          cat > deploy/.env <<ENV
+          DOMAIN=:80
+          PUBLIC_URL=http://localhost:8080
+          HTTP_PORT=8080
+          HTTPS_PORT=8443
+          DB_PASSWORD=test-$(openssl rand -hex 12)
+          POWERSYNC_DB_PASSWORD=test-$(openssl rand -hex 12)
+          DEMO_CODES=true
+          SMS_MODE=demo
+          DESK_USERS=+919999900001
+          OPERATOR_NAME=Test Operator
+          CONTACT_EMAIL=test@example.com
+          ENV
+          printf 'services:\n  api:\n    environment:\n      App__PowerSyncUrl: \"/\"\n' > deploy/docker-compose.test.yml
+          docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.test.yml up -d --build
+          for i in $(seq 1 60); do curl -fs http://localhost:8080/api/health && break; sleep 5; done
+          curl -fs http://localhost:8080/api/health || { docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.test.yml logs --tail 80; exit 1; }
+      - name: Install the browser (Playwright)
+        run: |
+          npm --prefix /tmp/pw install --no-audit --no-fund playwright
+          (cd /tmp/pw && npx playwright install --with-deps chromium)
+      - name: Run every server and browser test
+        env:
+          NODE_PATH: /tmp/pw/node_modules
+          BASE: http://localhost:8080
+          PG_CONTAINER: samalacare-postgres-1
+          API_RESTART: docker restart samalacare-api-1
+          SHOTS: dist/shots
+        run: node tests/regression/run.js
+      - name: Server logs (if something failed)
+        if: failure()
+        run: docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.test.yml logs --tail 150 api powersync
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: regression-report-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            dist/regression-report.md
+            dist/shots
+            tests/e2e/report.md

@@ -29,6 +29,8 @@ One calm, shared picture of Ram's day. Ram is at the centre; his family sees wha
 - [Deployment guide](docs/DEPLOYMENT_GUIDE.md): step by step, for Azure or your own server, plus the Android and iPhone builds.
 - [Connecting your SMS providers](docs/SMS_PROVIDERS.md)
 - [Phase 1: what to test](docs/PHASE1_TESTING.md)
+- [Full feature checklist](docs/REGRESSION_CHECKLIST.md): every feature and the automatic test that checks it, run on every build
+- [Release notes](docs/releases/)
 
 ## For developers
 
