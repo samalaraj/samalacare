@@ -6,7 +6,7 @@ import { Button, Card, Label, Notice, Row, Screen, T, Buttons } from '../ui/kit'
 import { Top, HelpLabel } from '../ui/page';
 import { colors } from '../theme';
 import { updateMedia, uuid } from '../data/actions';
-import type { PickedFile } from '../services';
+import type { MediaKind, PickedFile } from '../services';
 
 const sizeText = (b: number) => (b < 1048576 ? `${Math.max(1, Math.round(b / 1024))} KB` : `${(b / 1048576).toFixed(1)} MB`);
 
@@ -19,7 +19,7 @@ export function useMedia(circleId: string | null) {
   return useQuery<MediaItem>('SELECT * FROM media WHERE circle_id = ? AND (removed IS NULL OR removed = 0) ORDER BY created_at DESC', [circleId ?? '']).data;
 }
 
-const ICON: Record<string, string> = { photo: '🖼️', video: '🎬', audio: '🎵' };
+const ICON: Record<string, string> = { photo: '🖼️', video: '🎬', audio: '🎵', file: '📄' };
 
 /** The file on this device (downloaded the first time it is needed). */
 export function useLocalMedia(item: MediaItem | null) {
@@ -42,6 +42,7 @@ function Viewer({ item, onBack }: { item: MediaItem; onBack: () => void }) {
   const { services } = useApp();
   const { uri, error } = useLocalMedia(item);
   const [playing, setPlaying] = useState(false);
+  const [openErr, setOpenErr] = useState<string | null>(null);
   useEffect(() => () => services.media?.stopAudio(), [services]);
   const Video = services.media?.Video;
   return (
@@ -51,6 +52,14 @@ function Viewer({ item, onBack }: { item: MediaItem; onBack: () => void }) {
       {!uri && !error ? <T center mut>Opening…</T> : null}
       {uri && item.kind === 'photo' ? <Image source={{ uri }} style={{ width: '100%', aspectRatio: 1, borderRadius: 16 }} resizeMode="contain" testID="media-photo" /> : null}
       {uri && item.kind === 'video' && Video ? <Video uri={uri} /> : null}
+      {uri && tabOf(item) === 'other' ? (
+        <>
+          <T center mut>{item.content_type ?? 'Document'} · {sizeText(item.bytes ?? 0)}</T>
+          <Button big icon="📂" label="Open" testID="media-open"
+            onPress={() => { services.media?.openFile?.(uri, item.title || 'document', item.content_type ?? 'application/octet-stream').catch((e) => setOpenErr(e instanceof Error ? e.message : 'Could not open it.')); }} />
+          {openErr ? <Notice tone="warn">{openErr}</Notice> : null}
+        </>
+      ) : null}
       {uri && item.kind === 'audio' ? (
         <Button big icon={playing ? '■' : '▶'} label={playing ? 'Stop' : 'Play'} testID="media-play"
           onPress={() => { if (playing) { services.media?.stopAudio(); setPlaying(false); } else { services.media?.playAudio(uri); setPlaying(true); } }} />
@@ -125,29 +134,34 @@ export function ManageMedia() {
   const [msg, setMsg] = useState<{ tone: 'ok' | 'warn'; text: string } | null>(null);
   const [open, setOpen] = useState<MediaItem | null>(null);
   if (open) return <Viewer item={open} onBack={() => setOpen(null)} />;
-  const add = async (kind: 'photo' | 'video' | 'audio') => {
+  const add = async (kind: MediaKind, camera = false) => {
     const m = services.media;
     if (!m || !session || !c.circleId) return;
     setMsg(null);
-    setBusy(kind);
+    setBusy(camera ? 'camera' : kind);
     let files: PickedFile[] = [];
     try {
-      files = m.pickMany && kind !== 'video' ? await m.pickMany(kind) : [await m.pick(kind)].filter((x): x is PickedFile => !!x);
-    } catch { files = []; }
+      if (camera) files = [await m.takePhoto!()].filter((x): x is PickedFile => !!x);
+      else files = m.pickMany && kind !== 'video' ? await m.pickMany(kind) : [await m.pick(kind)].filter((x): x is PickedFile => !!x);
+    } catch (e) {
+      files = [];
+      if (camera) setMsg({ tone: 'warn', text: e instanceof Error ? e.message : 'Could not open the camera.' });
+    }
     if (!files.length) { setBusy(null); return; }
     let done = 0; let bytes = 0; const failed: string[] = [];
     for (const f of files) {
       if (files.length > 1) setMsg({ tone: 'ok', text: `Adding ${done + failed.length + 1} of ${files.length}…` });
       try {
-        const title = f.name.replace(/\.[a-z0-9]+$/i, '').slice(0, 60);
-        await m.upload(`${session.serverUrl}/api/circles/${c.circleId}/media`, session.token, f, { id: uuid(), title, for_ram: '1' });
+        // Documents keep their file name (with .pdf etc.) and stay with the family unless shown to Ram.
+        const title = kind === 'file' ? f.name.slice(0, 80) : f.name.replace(/\.[a-z0-9]+$/i, '').slice(0, 60);
+        await m.upload(`${session.serverUrl}/api/circles/${c.circleId}/media`, session.token, f, { id: uuid(), title, for_ram: kind === 'file' ? '0' : '1' });
         done++; bytes += f.size ?? 0;
       } catch (e) {
         failed.push(e instanceof Error ? e.message : 'Could not add it.');
       }
     }
     setBusy(null);
-    const word = kind === 'photo' ? 'photo' : kind === 'audio' ? 'song' : 'video';
+    const word = kind === 'photo' ? 'photo' : kind === 'audio' ? 'song' : kind === 'file' ? 'document' : 'video';
     const size = bytes > 0 && kind === 'photo' ? ` (${sizeText(bytes)} in all)` : '';
     if (!failed.length) setMsg({ tone: 'ok', text: files.length === 1 ? `Added. It reaches ${c.ramName}'s phone the next time it is online.` : `Added ${done} ${word}s${size}. They reach ${c.ramName}'s phone the next time it is online.` });
     else if (!done) setMsg({ tone: 'warn', text: failed[0] ?? 'Could not add it. Please try again when online.' });
@@ -156,12 +170,14 @@ export function ManageMedia() {
   return (
     <Screen>
       <Top title={`${c.ramName}'s space`} help="media" />
-      <T mut>Photos, videos and music for {c.ramName}. You can pick many photos at once; each is made small first. They are kept on his phone, so they open with no internet.</T>
+      <T mut>Photos, videos and music for {c.ramName}. You can pick many photos at once; each is made small first. Documents (PDF, Word, Excel and more) stay with the family unless you show them to him. They are kept on his phone, so they open with no internet.</T>
       {services.media ? (
         <Buttons>
           <Button testID="add-photo" variant="secondary" label="Photos" icon="🖼️" busy={busy === 'photo'} onPress={() => add('photo')} />
+          {services.media.takePhoto ? <Button testID="add-camera" variant="secondary" label="Camera" icon="📷" busy={busy === 'camera'} onPress={() => add('photo', true)} /> : null}
           <Button testID="add-video" variant="secondary" label="Video" icon="🎬" busy={busy === 'video'} onPress={() => add('video')} />
           <Button testID="add-audio" variant="secondary" label="Music" icon="🎵" busy={busy === 'audio'} onPress={() => add('audio')} />
+          <Button testID="add-file" variant="secondary" label="Document" icon="📄" busy={busy === 'file'} onPress={() => add('file')} />
         </Buttons>
       ) : <Notice>Adding files is not available on this device.</Notice>}
       {msg ? <Notice tone={msg.tone}>{msg.text}</Notice> : null}
@@ -175,7 +191,10 @@ export function ManageMedia() {
             {group.map((m) => (
               <Card key={m.id} testID={`media-${m.title}`}>
                 <Row>
-                  <Pressable style={{ flex: 1 }} onPress={() => setOpen(m)}><T>{m.title || m.kind}</T><T small mut>{sizeText(m.bytes ?? 0)}</T></Pressable>
+                  <Pressable style={{ flex: 1 }} onPress={() => setOpen(m)}><T>{m.title || m.kind}</T><T small mut>{sizeText(m.bytes ?? 0)}{m.for_ram === 0 ? ' · family only' : ''}</T></Pressable>
+                  <Pressable onPress={() => { if (db) updateMedia(db, m.id, { for_ram: m.for_ram === 0 ? 1 : 0 }); }} testID={`for-ram-${m.title}`} accessibilityLabel={m.for_ram === 0 ? `Show on ${c.ramName}'s phone` : `Hide from ${c.ramName}'s phone`} style={{ padding: 8 }}>
+                    <T small bold style={{ color: colors.pri }}>{m.for_ram === 0 ? `Show to ${c.ramName}` : `Hide from ${c.ramName}`}</T>
+                  </Pressable>
                   <Pressable onPress={() => { if (db) updateMedia(db, m.id, { removed: 1 }); }} testID={`remove-${m.title}`} style={{ padding: 8 }}><T bold style={{ color: colors.sos }}>Remove</T></Pressable>
                 </Row>
               </Card>

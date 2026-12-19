@@ -21,4 +21,28 @@ if [ -z "$PID" ]; then
   echo "::error title=App closed after opening::$MSG"
   exit 1
 fi
+# On first open the app must ask for the microphone, camera and notifications (Android cannot grant them at install).
+ASKED=0
+for i in 1 2 3 4 5; do
+  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
+  adb exec-out cat /sdcard/ui.xml > dist/ui.xml 2>/dev/null || true
+  grep -q 'com.android.permissioncontroller' dist/ui.xml || break
+  ASKED=$((ASKED+1))
+  # Tap "Allow" / "While using the app".
+  XY=$(python3 - <<'PY'
+import re
+x = open('dist/ui.xml', encoding='utf-8', errors='ignore').read()
+m = re.search(r'resource-id="com.android.permissioncontroller:id/permission_allow(?:_foreground_only)?_button"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', x)
+print(f"{(int(m[1])+int(m[3]))//2} {(int(m[2])+int(m[4]))//2}" if m else "")
+PY
+)
+  [ -n "$XY" ] && adb shell input tap $XY
+  sleep 3
+done
+MIC=$(adb shell dumpsys package $PKG | grep -E 'android.permission.RECORD_AUDIO: granted=true' | head -1)
+if [ "$ASKED" -lt 1 ] || [ -z "$MIC" ]; then
+  echo "::error title=Permissions not asked::On first open the app should ask for the microphone and notifications (asked $ASKED times; microphone granted: ${MIC:-no})"
+  exit 1
+fi
+echo "::notice title=Permissions::The app asked for permissions on first open ($ASKED dialogs) and the microphone is allowed."
 echo "::notice title=Launch test::The app opened on Android 14 (emulator) and was still running after 30 seconds (pid $PID)."

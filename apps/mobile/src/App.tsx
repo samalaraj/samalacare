@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo } from 'react';
 import { BackHandler, Linking, Platform, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
@@ -16,6 +16,7 @@ import * as Notifications from 'expo-notifications';
 import { createAudioPlayer } from 'expo-audio';
 import * as ImagePicker from 'expo-image-picker';
 import * as DocumentPicker from 'expo-document-picker';
+import * as Sharing from 'expo-sharing';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { phoneLocation } from './location';
@@ -241,6 +242,11 @@ async function shrinkPhoto(a: ImagePicker.ImagePickerAsset, i: number): Promise<
 
 const media: MediaServices = {
   async pickMany(kind) {
+    if (kind === 'audio' || kind === 'file') {
+      const r = await DocumentPicker.getDocumentAsync({ type: kind === 'audio' ? 'audio/*' : '*/*', copyToCacheDirectory: true, multiple: true });
+      if (r.canceled || !r.assets?.length) return [];
+      return r.assets.map((a) => ({ uri: a.uri, name: a.name, type: a.mimeType ?? (kind === 'audio' ? 'audio/mpeg' : 'application/octet-stream'), size: a.size }));
+    }
     if (kind !== 'photo') { const one = await media.pick(kind); return one ? [one] : []; }
     const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 1, allowsMultipleSelection: true, selectionLimit: 30, orderedSelection: true });
     if (r.canceled || !r.assets?.length) return [];
@@ -249,11 +255,11 @@ const media: MediaServices = {
     return out;
   },
   async pick(kind) {
-    if (kind === 'audio') {
-      const r = await DocumentPicker.getDocumentAsync({ type: 'audio/*', copyToCacheDirectory: true });
+    if (kind === 'audio' || kind === 'file') {
+      const r = await DocumentPicker.getDocumentAsync({ type: kind === 'audio' ? 'audio/*' : '*/*', copyToCacheDirectory: true });
       if (r.canceled || !r.assets?.[0]) return null;
       const a = r.assets[0];
-      return { uri: a.uri, name: a.name, type: a.mimeType ?? 'audio/mpeg', size: a.size };
+      return { uri: a.uri, name: a.name, type: a.mimeType ?? (kind === 'audio' ? 'audio/mpeg' : 'application/octet-stream'), size: a.size };
     }
     const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: kind === 'photo' ? ['images'] : ['videos'], quality: 0.8, allowsMultipleSelection: false });
     if (r.canceled || !r.assets?.[0]) return null;
@@ -279,6 +285,18 @@ const media: MediaServices = {
     if (res.status !== 200) { await FileSystem.deleteAsync(`${path}.part`, { idempotent: true }); throw new Error('Not available'); }
     await FileSystem.moveAsync({ from: `${path}.part`, to: path });
     return path;
+  },
+  async takePhoto() {
+    const p = await ImagePicker.requestCameraPermissionsAsync();
+    if (!p.granted) throw new Error('Please allow the camera for SamalaCare in your phone Settings.');
+    const r = await ImagePicker.launchCameraAsync({ mediaTypes: ['images'], quality: 1 });
+    if (r.canceled || !r.assets?.[0]) return null;
+    const a = r.assets[0];
+    return shrinkPhoto({ ...a, fileName: a.fileName ?? `Photo ${new Date().toLocaleDateString()}` }, 0);
+  },
+  async openFile(uri, name, type) {
+    if (!(await Sharing.isAvailableAsync())) throw new Error('No app on this phone can open it.');
+    await Sharing.shareAsync(uri, { mimeType: type, dialogTitle: name });
   },
   async has(id) { const i = await FileSystem.getInfoAsync(`${MEDIA_DIR}${id}`); return i.exists; },
   async forget(id) { await FileSystem.deleteAsync(`${MEDIA_DIR}${id}`, { idempotent: true }); },
@@ -443,8 +461,22 @@ function makeServices(): PlatformServices {
   };
 }
 
+/**
+ * Android cannot grant the microphone, camera or notifications at install time, so the first time
+ * the app opens it asks for them, once. Location is only asked for when the family turns it on.
+ */
+async function askOnFirstOpen() {
+  const KEY = 'samalacare.asked.first-open.v1';
+  if (await AsyncStorage.getItem(KEY)) return;
+  await AsyncStorage.setItem(KEY, '1');
+  await allowNotifications().catch(() => false);
+  await ExpoSpeechRecognitionModule.requestPermissionsAsync().catch(() => undefined);
+  await ImagePicker.requestCameraPermissionsAsync().catch(() => undefined);
+}
+
 export default function App() {
   const services = useMemo(makeServices, []);
+  useEffect(() => { const t = setTimeout(() => { askOnFirstOpen().catch(() => undefined); }, 1500); return () => clearTimeout(t); }, []);
   const [fontsLoaded] = useFonts({ AtkinsonHyperlegible_400Regular, AtkinsonHyperlegible_700Bold });
   if (!fontsLoaded) return <View style={{ flex: 1, backgroundColor: colors.bg }} />;
   return (

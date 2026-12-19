@@ -4,11 +4,18 @@ Each Android build is named `SamalaCare-android-v<version>-build<number>.apk`. T
 build number are also shown in the app: at the bottom of the log-in screen, and under **More**.
 The browser version shows its version and the date and time it was built, in the same places.
 
-## 0.8.1: microphone fix
+## 0.8.1: microphone, camera and documents
 
 - **Talk works again on Android.** A setting for the photo picker was removing the microphone permission from the app, so
-  Android asked to allow the microphone but SamalaCare was not in the list. The app now includes it again, and every
-  Android build checks that it is there.
+  Android asked to allow the microphone but SamalaCare was not in the list. The app now includes it again.
+- **Asked once on first open.** Android cannot give permissions at install, so the first time the app opens it asks
+  for notifications, the microphone and the camera. Location is still asked only when the family turns it on.
+- **Camera** in Ram's space: take a photo now (made small like picked photos).
+- **Documents of any type** in Ram's space: PDF, Word, Excel, text and more, several at once. Programs and web pages
+  are refused. Documents stay with the family unless you tap "Show to Ram"; each item can be shown or hidden.
+  "Open" hands it to another app on the phone, or downloads it in the browser.
+- **Tests:** every Android build now fails if the microphone, camera, notifications or location permission is
+  missing; the emulator check fails if the app does not ask for them on first open; the phone test checks they are declared.
 
 ## 0.8.0 test round
 
