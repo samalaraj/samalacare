@@ -38,6 +38,7 @@ const SUITES = [
   { file: 'tests/e2e/families.js', what: 'Browser: 5 families, who sees what, offline sync, caregivers on and off shift, two versions', before: restartApi },
   { file: 'tests/e2e/v8.js', what: 'Browser: place slots, "We\'re out", car trips, many photos, learning page, month by month', before: () => { restartApi(); seedDemo(); } },
   { file: 'tests/e2e/v81.js', what: 'Browser: Camera and Document buttons, documents family only, Show/Hide to Ram, programs refused, Open', before: restartApi },
+  { file: 'tests/e2e/v82.js', what: 'Browser: Talk carries what was heard forward correctly (night wake-ups, a.m./p.m., "8830", nothing dropped on save)', before: restartApi },
 ];
 
 const only = process.env.ONLY ? process.env.ONLY.split(',') : null;

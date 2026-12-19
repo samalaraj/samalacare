@@ -146,11 +146,12 @@ export function todaysNotes(events: Ev[], now: Date = new Date()): NoteBlock[] {
   const blocks: NoteBlock[] = [];
   for (const s of today.filter((e) => e.kind === 'said')) {
     const words = (s.text ?? '').trim();
-    const items = today.filter((e) => {
+    // Linked entries can be from last night ("woke up at 11 pm"), so look beyond today for them.
+    const items = events.filter((e) => {
       if (e.kind === 'said' || used.has(e.id) || e.by_person_id !== s.by_person_id) return false;
       const d = parseJson<{ talk?: string; said?: string }>(e.data, {});
       // New entries point to the words by id; older ones carried a copy of the words.
-      return d.talk ? d.talk === s.id : words !== '' && (d.said ?? '').trim() === words;
+      return d.talk ? d.talk === s.id : isToday(e.at, now) && words !== '' && (d.said ?? '').trim() === words;
     });
     items.forEach((e) => used.add(e.id));
     used.add(s.id);
