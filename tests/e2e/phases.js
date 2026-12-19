@@ -81,6 +81,9 @@ const tokenOf = (w) => w.p.evaluate(() => JSON.parse(localStorage.getItem('samal
   await owner.t('sos-button').click();
   // (For about a second after setup the local copy is still filling in; SOS then shows the standard plan.)
   await owner.p.getByText('Aarav is upset').waitFor({ timeout: 15000 }).catch(() => undefined);
+  // The family's own plan from setup arrives from the server a few seconds later (up to about 20 s on a busy
+  // test machine); the screen updates by itself when it does. Wait for it rather than reading the standard plan.
+  await owner.p.getByText('Loud noise').first().waitFor({ timeout: 45000 }).catch(() => undefined);
   const sos = await body(owner);
   check('SOS opens the calm plan at step 1', /STEP 1 OF/i.test(sos));
   check('SOS "please avoid" shows the thing, not "is hard"', /Loud noise/.test(sos) && !/is hard/.test(sos), sos.replace(/\n+/g, ' ').slice(0, 300));

@@ -42,3 +42,13 @@ test("today's notes: words from another person are not merged", () => {
   ], now);
   assert.equal(blocks.length, 2);
 });
+
+test("today's notes: a wake-up from last night stays with the words it came from (0.8.2)", () => {
+  const blocks = todaysNotes([
+    ev('t1', 'said', iso(9), { text: 'He woke up at 11 pm in the night and slept till 8:30' }),
+    ev('n', 'log', iso(23, 0, 14), { text: 'Woke up in the night', data: JSON.stringify({ talk: 't1', source: 'reader' }) }),
+    ev('w', 'routine_done', iso(8, 30), { text: 'Wake up', data: JSON.stringify({ talk: 't1', source: 'reader' }) }),
+  ], now);
+  assert.equal(blocks.length, 1);
+  assert.deepEqual(blocks[0].items.map((e) => e.id), ['n', 'w']);
+});

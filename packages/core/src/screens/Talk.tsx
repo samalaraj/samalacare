@@ -73,8 +73,9 @@ export function Talk() {
       const at = todayAt(e.minutes);
       if (e.kind === 'routine_done' && e.routineItemId) {
         const item = routine.find((r) => r.id === e.routineItemId);
-        if (item) {
-          const gotStar = await completeRoutine(db, c.actor, item, at, done.has(item.id), link);
+        // Already done today (earlier, or said twice): fall through and keep it as a note, so nothing is lost.
+        if (item && !done.has(item.id)) {
+          const gotStar = await completeRoutine(db, c.actor, item, at, false, link);
           done.add(item.id);
           if (gotStar) starsFor.push(item.label ?? '');
           continue;

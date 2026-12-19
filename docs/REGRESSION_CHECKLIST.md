@@ -69,9 +69,9 @@ appear on this list.
 | # | Feature | Automatic check | Real phone |
 |---|---|---|---|
 | S1 | Setup as a conversation: name, about Ram, consent, usual day, what's hard and helps, reward | `tests/e2e/phases.js`; `tests/e2e/families.js` | Setup by voice |
-| S2 | Voice reader understands notes (routine, negations, "and" lists, own words like school or bus) | `packages/core/test/parser.test.ts` (in `ci.yml`) | |
-| S3 | Talk: type or speak a note, see what was heard, edit, save | `tests/e2e/phases.js`; `tests/android/note.yaml` | Speak a note; the words appear |
-| S4 | Today's notes on Home, "waiting to send" when offline | `tests/e2e/families.js`; `tests/android/run.js` | |
+| S2 | Voice reader understands notes (routine, negations, "and" lists, own words like school or bus; since 0.8.2: "a.m."/"p.m." with dots, speech without full stops, "830"/"8830" for 8:30, night wake-ups placed last night, the same routine item said twice kept as a note) | `packages/core/test/parser.test.ts` (in `ci.yml`); `tests/e2e/v82.js` | Speak: "He woke up at 11 p.m. in the night and at 2 a.m. and then slept till 8:30". What I heard shows three entries |
+| S3 | Talk: type or speak a note, see what was heard, edit, save (since 0.8.2: nothing heard is dropped on save) | `tests/e2e/phases.js`; `tests/android/note.yaml` | Speak a note; the words appear |
+| S4 | Today's notes on Home, "waiting to send" when offline (since 0.8.2: a wake-up from last night stays with the words it came from) | `tests/e2e/families.js`; `tests/android/run.js`; `packages/core/test/notes.test.ts`; `tests/e2e/v82.js` | |
 | S5 | Small AI on the phone is linked into the app | `android.yml` "small AI" step | More > This phone: download and use it |
 
 ## Home and Ram's tab
@@ -166,7 +166,7 @@ family a version is ready, do this once on a real Android phone:
 
 1. **Uninstall SamalaCare first** (a fresh install, not an update), then install the new APK.
 2. Open it: it asks for notifications, the microphone and the camera. Allow all three.
-3. Log in. Tap Talk and speak a sentence: the words appear.
+3. Log in. Tap Talk and speak a sentence with times, such as "He woke up at 11 p.m. in the night and at 2 a.m. and then slept till 8:30, he had breakfast at 9 a.m.": the words appear, and "What I heard" shows each part at its own time.
 4. Ram tab > Photos & music: Camera takes a photo; Document adds a PDF.
 5. SOS opens the calm plan. More > Lock screen shows the SOS card.
 6. Turn on airplane mode, add a note (it says "waiting to send"), turn it off: it sends.

@@ -15,7 +15,24 @@ The browser version shows its version and the date and time it was built, in the
 - Ram's own phone never plays it by itself, also after an update.
 - **Tests:** new `tests/e2e/intro.js` (browser) and `tests/android/intro.yaml` (fresh install on the emulator).
   The other browser tests start with the video already seen.
-- Version 0.8.3 because 0.8.2 (voice-to-text fix) is being prepared separately.
+- This version also includes everything in 0.8.2 below (the Talk fix).
+
+## 0.8.2: Talk saves what you said, correctly
+
+The phone heard the words well, but the step that turns them into timeline entries got several things wrong. Fixed:
+
+- **"a.m." and "p.m." with dots** were read as full stops: "9 p.m." became 9 AM and the words were cut ("Took his medicine p").
+- **Speech without full stops** ("woke up at 6:30 brushed at 7 breakfast at 8") became one entry; now each part is its own entry.
+- **Times written as numbers** by the speech service, like "830" or "8830", are read as 8:30.
+- **Night wake-ups**: "11 p.m. in the night" said the next morning is placed last night, not tonight, and a second or third wake-up is
+  kept as "Woke up in the night". The last one ("slept till 8:30") is the routine wake-up and gets the star.
+- **Nothing is dropped on save.** If the same routine item was said twice, or was already done today, it used to vanish silently;
+  now it is saved as a note.
+- **Fewer fragments**: a time on its own ("At around 10 o'clock"), "so that's his schedule for the day" and similar are no longer
+  entries, and "o'clock" is not left in the words.
+- **Your own words** are kept for things that are not on the routine ("Played with his train set for one hour", not just "Play").
+- **Tests:** new reader tests with Raj's own sentence, and a new browser test `tests/e2e/v82.js` that types it into Talk and checks
+  what is heard, what reaches the server, and Home.
 
 ## 0.8.1: microphone, camera and documents
 
