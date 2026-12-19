@@ -4,6 +4,10 @@ Each Android build is named `SamalaCare-android-v<version>-build<number>.apk`. T
 build number are also shown in the app: at the bottom of the log-in screen, and under **More**.
 The browser version shows its version and the date and time it was built, in the same places.
 
+## Unreleased: 0.8.0 test round
+
+- Yesterday's caregiver and session summaries on Home are labelled "Yesterday". New tests: `tests/api/places.js`, `tests/e2e/v8.js`. See docs/TEST_REPORT.md.
+
 ## 0.8.0: photos, safe places and "What we're learning" (rounds 2 and 3, and the learning AI)
 
 - **Many photos at once.** In Ram's space, "Photos" lets you pick as many as you like. Each one is made small

@@ -1,3 +1,32 @@
+# SamalaCare test report, round 2: version 0.8.0
+
+Date: 19 December 2026. Tested version: 0.8.0 (`main` at f48807d) plus one small fix.
+
+| Part | How | Result |
+|---|---|---|
+| Upgrade | New API started on a database already at migration 006 with 142 people: it moved to 007 and kept everyone; PowerSync restarted with the new sync rules | pass |
+| Server | `tests/api/api.js` (100 checks) and new `tests/api/places.js` (20 checks: place time slots and overlap, "We're out", trips, late trip after 15 min, Ram and strangers cannot start trips, decimal/broken slot data) | 100 of 100, 20 of 20 |
+| Browser, phases 1 to 4 | `tests/e2e/phases.js` | 39 of 39 |
+| 5 families | `tests/e2e/families.js` | 129 of 129 |
+| New 0.8.0 screens | new `tests/e2e/v8.js`: place slots and overlap note, "We're out", "In the car now", 3 big photos shrunk to about 210 KB, What we're learning, Month by month, Change / Move to step 1 | 27 of 27 |
+| Shared logic, types, web build | `npm test` 31 tests, `npm run typecheck`, `npm run web:build` | pass |
+| Android and iPhone | JavaScript bundles built (910 and 911 modules); **not run on a device** | pass (build only) |
+| Redesign walk-through | All 12 tiles on Ram's tab opened, no page errors; Home and Ram tab screenshots checked | pass |
+
+## Found and fixed
+
+1. **Two different days' summaries looked like duplicates.** Home showed two "Summary from Lakshmi" cards with the same look but from different days. Yesterday's is now labelled "Yesterday". (`ParentHome.tsx`)
+
+## Seen, not changed
+
+Same list as the first round above (clock-trusting shift times, `link_token` in sync, cleartext traffic, revoked sessions, one second of "You"), plus: the "What we're learning" header counts suggestions but also lists "Leave" rows.
+
+## Not testable here
+
+Real phones: background location and geofence alerts, lock-screen SOS card, speech, on-device AI, SMS autofill, notifications; real SMS and email providers; Docker image builds.
+
+---
+
 # SamalaCare test report (phases 1 to 4)
 
 Date: 12 to 13 December 2026. Tested version: 0.6.1 plus the fixes below.
