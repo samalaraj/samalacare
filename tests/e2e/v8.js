@@ -13,6 +13,8 @@ const sql = (q) => execSync(`docker exec ${PG} psql -U samalacare -d samalacare 
 let browser;
 async function person(label) {
   const ctx = await browser.newContext({ viewport: { width: 412, height: 900 }, timezoneId: 'Asia/Kolkata' });
+  // The intro video on first open is checked in tests/e2e/intro.js; here each person has already seen it.
+  await ctx.addInitScript(() => { try { localStorage.setItem('samalacare.intro.seen.v1', 'seen-in-test'); } catch { /* ignore */ } });
   const p = await ctx.newPage(); p.setDefaultTimeout(20000);
   p.on('pageerror', (e) => errors.push(`${label}: ${e.message}`));
   return { label, ctx, p, t: (id) => p.getByTestId(id) };

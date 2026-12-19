@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { useQuery } from '@powersync/react';
+import { PermissionsButton } from './Permissions';
 import { useApp, useCircle, usePending } from '../app/AppContext';
 import { Button, Card, Field, Gap, Label, Notice, Row, Screen, T, Buttons } from '../ui/kit';
 import { Header, OfflineStrip } from '../ui/parts';
@@ -67,6 +68,7 @@ function OffShift() {
         <T>The family's information comes to this phone 2 hours before your shift, and leaves 1 hour after it ends.</T>
         <T small mut>Open SamalaCare once with the internet before your shift. Then it works all day with no internet.</T>
       </Card>
+      <PermissionsButton />
       <Button variant="secondary" label="Log out of this device" onPress={() => signOut()} />
       <T small mut center>SamalaCare · version {services.appVersion}</T>
     </Screen>
@@ -150,6 +152,7 @@ function CaregiverHome() {
         <Button testID="cg-space" variant="secondary" label={`${ram}'s space`} icon="🖼️" onPress={() => go('space')} />
       </Buttons>
       <Gap h={20} />
+      <PermissionsButton />
       <Button variant="ghost" label="Log out of this device" onPress={() => signOut()} />
       <T small mut center>SamalaCare · version {services.appVersion}</T>
     </Screen>
@@ -264,6 +267,7 @@ function CentreHome() {
         </View>
       ))}
       <Gap h={20} />
+      <PermissionsButton />
       <Button variant="ghost" label="Log out of this device" onPress={() => signOut()} />
       <T small mut center>SamalaCare · version {services.appVersion}</T>
     </Screen>

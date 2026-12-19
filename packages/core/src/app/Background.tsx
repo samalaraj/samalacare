@@ -18,7 +18,7 @@ export function Background() {
   const isRam = session?.mode === 'ram';
   const h = useHelpCard(c.circleId, c.ramName);
   const d = useCircleData(c.circleId);
-  const prof = useQuery<{ chimes: number | null; location_on: number | null }>('SELECT chimes, location_on FROM ram_profile WHERE circle_id = ?', [c.circleId ?? '']);
+  const prof = useQuery<{ chimes: number | null; location_on: number | null; location_ask_at: string | null }>('SELECT chimes, location_on, location_ask_at FROM ram_profile WHERE circle_id = ?', [c.circleId ?? '']);
   const places = usePlaces(c.circleId);
   const lock = services.lockScreen;
 
@@ -88,6 +88,13 @@ export function Background() {
     if (locOn) loc.startSharing({ serverUrl: session.serverUrl, token: session.token, ramName: c.ramName, places: places.map((p) => ({ id: p.id, name: p.name, lat: p.lat, lng: p.lng, radius_m: p.radius_m })) });
     else loc.stopSharing();
   }, [loc, session?.token, isRam, locOn, placesKey, prof.isLoading]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // "Find Ram's phone now": with the app open the question arrives through sync; answer straight away.
+  const askAt = prof.data[0]?.location_ask_at ?? null;
+  useEffect(() => {
+    if (!loc?.sendNow || !isRam || !locOn || !askAt) return;
+    loc.sendNow().catch(() => undefined);
+  }, [askAt, locOn, isRam]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return null;
 }

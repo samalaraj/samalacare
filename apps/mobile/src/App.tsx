@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo } from 'react';
+import React, { useEffect, useMemo, useRef } from 'react';
 import { BackHandler, Linking, Platform, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
@@ -20,8 +20,9 @@ import * as Sharing from 'expo-sharing';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { phoneLocation } from './location';
+import * as Location from 'expo-location';
 import { PowerSyncDatabase } from '@powersync/react-native';
-import { AppSchema, colors, Chimes, LockScreen, MediaServices, OnDeviceAi, PickedFile, PlatformServices, SamalaApp, SpeechHandlers } from '@samalacare/core';
+import { AppSchema, colors, Chimes, PermissionKey, PermissionServices, PermissionState, LockScreen, MediaServices, OnDeviceAi, PickedFile, PlatformServices, SamalaApp, SpeechHandlers } from '@samalacare/core';
 import SamalaAi from 'samala-ai';
 
 // Phone versions of the few platform pieces. Every screen is shared with the browser app.
@@ -217,6 +218,19 @@ let audio: ReturnType<typeof createAudioPlayer> | null = null;
 function PhoneVideo({ uri }: { uri: string }) {
   const player = useVideoPlayer(uri, (p) => { p.loop = false; });
   return <VideoView player={player} style={{ width: '100%', aspectRatio: 16 / 9, borderRadius: 16 }} nativeControls />;
+}
+
+/** The parents' intro video, bundled in the app so it plays with no internet. Shown on first open. */
+const INTRO_VIDEO = require('../assets/intro.mp4');
+function PhoneIntro({ onEnd }: { onEnd: () => void }) {
+  const ended = useRef(onEnd);
+  ended.current = onEnd;
+  const player = useVideoPlayer(INTRO_VIDEO, (p) => { p.loop = false; p.play(); });
+  useEffect(() => {
+    const sub = player.addListener('playToEnd', () => ended.current());
+    return () => sub.remove();
+  }, [player]);
+  return <VideoView player={player} style={{ width: '100%', height: '100%' }} contentFit="contain" nativeControls />;
 }
 
 /** Makes a phone photo small (about 150 KB): longest side 1280 px, smaller again if still big. */
@@ -454,12 +468,40 @@ function makeServices(): PlatformServices {
     },
     smsCode,
     onAction,
+    IntroVideo: PhoneIntro,
+    permissions,
     onBack(handler) {
       const sub = BackHandler.addEventListener('hardwareBackPress', handler);
       return () => sub.remove();
     },
   };
 }
+
+/** What this phone has allowed SamalaCare to use, for the permissions page. */
+const state = (p: { granted: boolean; canAskAgain?: boolean }): PermissionState => (p.granted ? 'allowed' : p.canAskAgain === false ? 'denied' : 'ask');
+const permissions: PermissionServices = {
+  async check() {
+    const safe = async (f: () => Promise<PermissionState>) => { try { return await f(); } catch { return 'unknown' as const; } };
+    const rows: Array<{ key: PermissionKey; state: PermissionState }> = [
+      { key: 'notifications' as const, state: await safe(async () => state(await Notifications.getPermissionsAsync())) },
+      { key: 'microphone' as const, state: await safe(async () => state(await ExpoSpeechRecognitionModule.getPermissionsAsync())) },
+      { key: 'camera' as const, state: await safe(async () => state(await ImagePicker.getCameraPermissionsAsync())) },
+    ];
+    if (Platform.OS === 'android') {
+      rows.push({ key: 'location', state: await safe(async () => state(await Location.getForegroundPermissionsAsync())) });
+      rows.push({ key: 'locationAlways', state: await safe(async () => state(await Location.getBackgroundPermissionsAsync())) });
+    }
+    return rows;
+  },
+  async ask(key) {
+    if (key === 'notifications') await Notifications.requestPermissionsAsync();
+    else if (key === 'microphone') await ExpoSpeechRecognitionModule.requestPermissionsAsync();
+    else if (key === 'camera') await ImagePicker.requestCameraPermissionsAsync();
+    else if (key === 'location') await Location.requestForegroundPermissionsAsync();
+    else if (key === 'locationAlways') { await Location.requestForegroundPermissionsAsync(); await Location.requestBackgroundPermissionsAsync(); }
+  },
+  openSettings() { Linking.openSettings().catch(() => undefined); },
+};
 
 /**
  * Android cannot grant the microphone, camera or notifications at install time, so the first time

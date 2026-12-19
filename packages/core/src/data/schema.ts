@@ -58,6 +58,8 @@ const ram_profile = new Table({
   helps: column.text,
   chimes: column.integer,
   location_on: column.integer,
+  /** When someone in the family last tapped "Find Ram's phone now" (set by the server). */
+  location_ask_at: column.text,
   version: column.integer,
   updated_by: column.text,
   updated_at: column.text,

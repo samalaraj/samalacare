@@ -126,10 +126,10 @@ export function Stars({ count, of, sizePx = 26 }: { count: number; of: number; s
   );
 }
 
-export function Notice({ children, tone = 'info' }: { children: React.ReactNode; tone?: 'info' | 'warn' | 'ok' }) {
+export function Notice({ children, tone = 'info', testID }: { children: React.ReactNode; tone?: 'info' | 'warn' | 'ok'; testID?: string }) {
   const t = { info: [colors.tint, colors.tint, colors.ink], warn: [colors.warnBg, colors.warnLine, colors.warnInk], ok: [colors.okTint, colors.okTint, colors.ok] }[tone];
   return (
-    <View style={{ backgroundColor: t[0], borderColor: t[1], borderWidth: 1, borderRadius: 12, padding: 12 }}>
+    <View testID={testID} style={{ backgroundColor: t[0], borderColor: t[1], borderWidth: 1, borderRadius: 12, padding: 12 }}>
       {React.Children.toArray(children).every((ch) => typeof ch === 'string' || typeof ch === 'number') ? <T small style={{ color: t[2] }}>{children}</T> : children}
     </View>
   );

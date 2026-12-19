@@ -1,0 +1,31 @@
+# Fresh install: the intro video shows first, with a Skip button. Skip opens the log-in screen,
+# and the video does not show again on the next open.
+appId: com.samalacare.app
+---
+# The emulator sometimes shows "... isn't responding"; tap Wait if so.
+- tapOn:
+    text: "Wait"
+    optional: true
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "intro-skip"
+    timeout: 90000
+- assertVisible:
+    text: "Welcome to SamalaCare"
+- assertVisible:
+    id: "intro-video"
+- tapOn:
+    id: "intro-skip"
+- extendedWaitUntil:
+    visible:
+      id: "log-in"
+    timeout: 20000
+- stopApp
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "log-in"
+    timeout: 90000
+- assertNotVisible:
+    id: "intro-skip"

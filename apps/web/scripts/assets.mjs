@@ -16,4 +16,6 @@ for (const w of ['400', '700'])
 // The small AI in the browser (MediaPipe GenAI, runs Gemma on the computer's graphics chip via WebGPU).
 const genai = pkgDir('@mediapipe/tasks-genai', '@mediapipe/tasks-genai');
 cpSync(path.join(genai, 'wasm'), 'public/mediapipe-genai', { recursive: true });
-console.log('Copied PowerSync workers, fonts and the AI runtime to public/');
+// The parents' intro video. One copy lives with the phone app; the browser app serves the same file.
+cpSync('../mobile/assets/intro.mp4', 'public/intro.mp4');
+console.log('Copied PowerSync workers, fonts, the AI runtime and the intro video to public/');

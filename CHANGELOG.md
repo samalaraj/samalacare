@@ -4,6 +4,26 @@ Each Android build is named `SamalaCare-android-v<version>-build<number>.apk`. T
 build number are also shown in the app: at the bottom of the log-in screen, and under **More**.
 The browser version shows its version and the date and time it was built, in the same places.
 
+## 0.8.3: intro video, Ram's Mic and choices, permissions page, location on demand
+
+- **Intro video for parents.** The first time SamalaCare opens on a phone, iPhone or in the browser, the 90-second
+  welcome video plays before anything else, with a **Skip** button. It shows once per device; watch it again from
+  the log-in screen ("Watch the 90-second intro") or under **More**. It closes by itself when it ends.
+- The video is inside the phone app, so it plays with no internet. The browser app gets it from the server
+  (`/intro.mp4`). Browsers that do not allow sound yet play it silently with a "Turn sound on" button; the words
+  are on the video.
+- Ram's own phone never plays it by itself, also after an update.
+- **Ram's phone, "What are you doing?":** a big Mic ("Tell with my voice"): Ram says it, sees what was heard, and
+  sends it to his family. **Eating** asks Breakfast, Lunch, Snack time or Dinner; **Playing** asks Pictures, Laptop or Puzzle.
+- **"This phone's permissions"** page for parents (More), caregivers and Ram's phone: notifications, microphone,
+  camera and location, each Allowed, Not asked yet or Turned off, with a button to allow or open Settings.
+- **Location on demand.** Ram's phone no longer sends where it is every few minutes. It answers only when someone in
+  the family taps **"Find Ram's phone now"** (at once if SamalaCare is open on it, otherwise within about 15
+  minutes), and still tells the family if it leaves a safe place (Android watches the places itself).
+- **Tests:** new `tests/e2e/intro.js`, `tests/e2e/v83.js` (browser), `tests/api/locate.js` (server) and
+  `tests/android/intro.yaml` (fresh install on the emulator). The other browser tests start with the video already seen.
+- This version also includes everything in 0.8.2 below (the Talk fix).
+
 ## 0.8.2: Talk saves what you said, correctly
 
 The phone heard the words well, but the step that turns them into timeline entries got several things wrong. Fixed:

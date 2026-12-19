@@ -1,14 +1,19 @@
-// Location on Ram's phone: where it is (every few minutes while it moves) and when it leaves a
-// safe place. Runs even when the app is closed (Android shows a small "sharing location" note).
+// Location on Ram's phone, on demand (0.8.3): the phone sends where it is only when someone in the
+// family taps "Find Ram's phone now", and when it leaves or reaches a safe place (Android watches
+// the safe places itself, so there is no moving trail). With the app open the answer is straight
+// away; when it is closed the phone checks for a question about every 15 minutes.
 // Points are sent straight to the server; with no data they wait on the phone and go later.
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Location from 'expo-location';
 import * as TaskManager from 'expo-task-manager';
+import * as BackgroundTask from 'expo-background-task';
 import type { LocationServices } from '@samalacare/core';
 
 const LOCATION_TASK = 'samalacare-location';
 const FENCE_TASK = 'samalacare-fences';
+/** Checks about every 15 minutes, even with the app closed, whether the family asked where the phone is. */
+const ASK_TASK = 'samalacare-location-ask';
 const CONFIG_KEY = 'samalacare.location.config';
 const QUEUE_KEY = 'samalacare.location.queue';
 
@@ -56,12 +61,34 @@ TaskManager.defineTask(FENCE_TASK, async ({ data, error }) => {
   if (error || !data) return;
   const { eventType, region } = data as { eventType: Location.GeofencingEventType; region: Location.LocationRegion };
   const event = eventType === Location.GeofencingEventType.Exit ? 'exit' : 'enter';
-  let points: Point[] = [];
+  // A fresh position, so the family sees where the phone is now (and a car trip ends on arrival).
+  const p = await fix();
+  await send({ points: p ? [p] : [], fence: { place_id: region.identifier ?? '', event, at: new Date().toISOString() } });
+});
+
+/** One position now (falls back to the last known one). */
+async function fix(): Promise<Point | null> {
+  const point = (l: Location.LocationObject) => ({ lat: l.coords.latitude, lng: l.coords.longitude, accuracy: l.coords.accuracy ?? undefined, at: new Date(l.timestamp).toISOString() });
+  try { return point(await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High })); } catch { /* no fix now */ }
+  try { const l = await Location.getLastKnownPositionAsync(); return l ? point(l) : null; } catch { return null; }
+}
+
+/** Answers "Where is Ram's phone?" if the family asked and it has not been answered yet. */
+async function answerIfAsked() {
+  const c = await cfg();
+  if (!c) return false;
   try {
-    const l = await Location.getLastKnownPositionAsync();
-    if (l) points = [{ lat: l.coords.latitude, lng: l.coords.longitude, accuracy: l.coords.accuracy ?? undefined, at: new Date(l.timestamp).toISOString() }];
-  } catch { /* no fix yet */ }
-  await send({ points, fence: { place_id: region.identifier ?? '', event, at: new Date().toISOString() } });
+    const res = await fetch(`${c.serverUrl}/api/location/ask`, { headers: { Authorization: `Bearer ${c.token}` } });
+    const body = (await res.json().catch(() => ({}))) as { ask?: boolean };
+    if (!res.ok || !body.ask) return false;
+  } catch { return false; }
+  const p = await fix();
+  if (p) await send({ points: [p] });
+  return !!p;
+}
+
+TaskManager.defineTask(ASK_TASK, async () => {
+  try { await answerIfAsked(); return BackgroundTask.BackgroundTaskResult.Success; } catch { return BackgroundTask.BackgroundTaskResult.Failed; }
 });
 
 export const phoneLocation: LocationServices = {
@@ -79,20 +106,9 @@ export const phoneLocation: LocationServices = {
       // Android asks for "Allow all the time" on a second screen.
       const bg = await Location.requestBackgroundPermissionsAsync();
       if (!bg.granted) return { ok: false, reason: 'Please choose "Allow all the time" for location.' };
-      const running = await Location.hasStartedLocationUpdatesAsync(LOCATION_TASK).catch(() => false);
-      if (!running)
-        await Location.startLocationUpdatesAsync(LOCATION_TASK, {
-          accuracy: Location.Accuracy.Balanced,
-          distanceInterval: 75,
-          timeInterval: 5 * 60_000,
-          deferredUpdatesInterval: 5 * 60_000,
-          pausesUpdatesAutomatically: true,
-          foregroundService: {
-            notificationTitle: 'SamalaCare',
-            notificationBody: `Sharing where ${ramName}'s phone is with his family.`,
-            notificationColor: '#3A6788',
-          },
-        });
+      // No moving trail any more: stop the every-few-minutes updates an older version started.
+      if (await Location.hasStartedLocationUpdatesAsync(LOCATION_TASK).catch(() => false)) await Location.stopLocationUpdatesAsync(LOCATION_TASK).catch(() => undefined);
+      await BackgroundTask.registerTaskAsync(ASK_TASK, { minimumInterval: 15 }).catch(() => undefined);
       const hasFences = await Location.hasStartedGeofencingAsync(FENCE_TASK).catch(() => false);
       if (hasFences) await Location.stopGeofencingAsync(FENCE_TASK);
       if (places.length)
@@ -105,12 +121,14 @@ export const phoneLocation: LocationServices = {
       return { ok: false, reason: e instanceof Error ? e.message : 'Could not start location.' };
     }
   },
+  async sendNow() { await answerIfAsked(); },
   async stopSharing() {
     try { if (await Location.hasStartedLocationUpdatesAsync(LOCATION_TASK)) await Location.stopLocationUpdatesAsync(LOCATION_TASK); } catch { /* not running */ }
+    try { await BackgroundTask.unregisterTaskAsync(ASK_TASK); } catch { /* not registered */ }
     try { if (await Location.hasStartedGeofencingAsync(FENCE_TASK)) await Location.stopGeofencingAsync(FENCE_TASK); } catch { /* not running */ }
     await AsyncStorage.removeItem(CONFIG_KEY).catch(() => undefined);
   },
   async sharing() {
-    return Location.hasStartedLocationUpdatesAsync(LOCATION_TASK).catch(() => false);
+    return !!(await cfg()) && (await TaskManager.isTaskRegisteredAsync(ASK_TASK).catch(() => false));
   },
 };

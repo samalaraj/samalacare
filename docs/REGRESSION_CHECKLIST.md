@@ -1,6 +1,6 @@
 # SamalaCare full feature checklist
 
-Checklist updated for version: 0.8.2
+Checklist updated for version: 0.8.3
 
 Every feature that works today is on this list, with the automatic test that checks it. The tests run
 on every pull request and on every push to `main`. If any check fails, the build fails and nothing goes
@@ -36,11 +36,23 @@ appear on this list.
 | P1 | Microphone for Talk is in the app (Android and iPhone) | `tests/mobile/permissions.js`; `android.yml` manifest step; `tests/android/run.js` (declared in the installed app) | Uninstall, install, open: Android asks for the microphone; SamalaCare is in Settings > Microphone |
 | P2 | On first open the app asks for microphone, camera and notifications, once | `.github/scripts/launch-test.sh` (all three allowed after first open; not asked again on second open) | Same fresh install: three questions on first open, none on the second |
 | P3 | Location is not asked on first open; only when the family turns it on | `.github/scripts/launch-test.sh` (location not granted after first open) | Turn on "Location from Ram's phone": it asks then |
-| P4 | Location in the background for Ram's phone (foreground service) | `tests/mobile/permissions.js` | Ram's phone: "Allow all the time" is offered |
+| P4 | Location in the background for Ram's phone (to answer "Find Ram's phone now" and watch safe places with the app closed) | `tests/mobile/permissions.js` | Ram's phone: "Allow all the time" is offered |
+| P9 | "This phone's permissions" page: notifications, microphone, camera, location (and "when closed" on Android), each Allowed / Not asked yet / Turned off, with Allow or "Turn it on in Settings"; for parents (More), caregivers and Ram's phone | `tests/e2e/v83.js` | Open it on each phone; turn one off in Settings and see "Turned off" |
 | P5 | Camera permission present and not stripped by a plugin | `tests/mobile/permissions.js`; `android.yml` manifest step | Camera button opens the camera |
 | P6 | Notifications (chimes, alerts) and start after restart | `tests/mobile/permissions.js` | A chime sounds at the next routine time |
 | P7 | No permission is removed by a plugin except READ_SMS and SEND_SMS | `tests/mobile/permissions.js` | |
 | P8 | iPhone has every permission text (microphone, speech, photos, location) | `tests/mobile/permissions.js` | |
+
+## Intro video (first open)
+
+| # | Feature | Automatic check | Real phone (fresh install, not an update) |
+|---|---|---|---|
+| V1 | First open on a new device: the 90-second intro video shows before anything else, with a Skip button (browser, Android, iPhone) | `tests/e2e/intro.js`; `tests/android/intro.yaml` (in `tests/android/run.js`) | Uninstall, install, open: the video plays with sound; the permission questions appear over it |
+| V2 | Skip goes to the log-in screen; the video does not show again on the next open | `tests/e2e/intro.js`; `tests/android/intro.yaml` | Tap Skip; close and reopen: log-in screen, no video |
+| V3 | Watch it again: "Watch the 90-second intro" on the log-in screen, "Watch the 90-second intro again" under More (keeps your place) | `tests/e2e/intro.js` | More > About > Watch again; Skip returns to More |
+| V4 | When the video ends it closes by itself; in the browser it plays silently with "Turn sound on" if the browser does not allow sound yet | `tests/e2e/intro.js` (in a browser that can play MP4) | Let it play to the end once |
+| V5 | The video is inside the app (plays with no internet) and served by the server at `/intro.mp4` in parts (iPhone Safari) | `tests/e2e/intro.js` | Airplane mode, fresh install: the video still plays |
+| V6 | Ram's own phone never plays it by itself, also after an update | `tests/e2e/intro.js` | Update Ram's phone: no video |
 
 ## Sign-in and accounts
 
@@ -93,7 +105,8 @@ appear on this list.
 | L3 | Leaving a safe place alerts the family and the desk | `tests/api/api.js`; `tests/api/places.js` | Walk Ram's phone out of a place: alert arrives |
 | L4 | "We're out": short place that ends by itself | `tests/e2e/v8.js`; `tests/api/places.js` | |
 | L5 | "In the car now": alerts pause, ends on arrival, late after 15 minutes; Ram and strangers cannot start trips | `tests/e2e/v8.js`; `tests/api/places.js` | |
-| L6 | Where Ram's phone is now (last seen) | `tests/api/api.js` | Background location on Ram's phone |
+| L6 | Where Ram's phone is now (last seen) | `tests/api/api.js`; `tests/e2e/v83.js` | |
+| L7 | Location on demand (0.8.3): no moving trail; "Find Ram's phone now" asks once; his phone answers at once with the app open, else within about 15 minutes; only the family can ask; old questions dropped | `tests/api/locate.js`; `tests/e2e/v83.js` | Ram's phone closed: tap Find, an answer arrives within 15 minutes; Settings shows no "sharing location" note |
 
 ## Photos, documents and Ram's space
 
@@ -126,6 +139,8 @@ appear on this list.
 | C1 | Five families never see each other's data (screen and raw sync data) | `tests/e2e/families.js` | |
 | C2 | Add family members; they see the family's notes | `tests/e2e/families.js`; `tests/api/api.js` | |
 | C3 | Ram's phone: pairing code (limited tries), now and next, Done and stars, "I need help", calm screen | `tests/api/api.js`; `tests/e2e/phases.js`; `tests/e2e/families.js` | Pair a real second phone |
+| C7 | Ram's phone, "What are you doing?": Eating asks Breakfast, Lunch, Snack time or Dinner; Playing asks Pictures, Laptop or Puzzle; the family sees "Eating: Lunch" | `tests/e2e/v83.js` | Tap Eating, then Lunch |
+| C8 | Ram's phone: Mic ("Tell with my voice") in "What are you doing?" and in each question; he sees what was heard; "Send to my family" shows as Ram says "..." | `tests/e2e/v83.js` | Speak on Ram's phone: words appear, family sees them |
 | C4 | Ram's phone and caregivers never get the parents' own words | `tests/e2e/families.js` | |
 | C5 | Caregivers: nothing off shift, only Ram's day on shift; end-of-shift summary | `tests/e2e/families.js`; `tests/api/api.js` | |
 | C6 | Support desk: only listed people can open it | `tests/e2e/phases.js`; `tests/api/api.js` | |

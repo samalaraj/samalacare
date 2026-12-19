@@ -2,6 +2,8 @@ import React, { useEffect, useState } from 'react';
 import { Linking, Pressable, Switch, useWindowDimensions, View } from 'react-native';
 import { useQuery, useStatus } from '@powersync/react';
 import { useApp, useCircle, usePending } from '../app/AppContext';
+import { useIntro } from '../app/Intro';
+import { PermissionsButton } from './Permissions';
 import { Button, Card, Chip, Chips, Divider, Field, Gap, Label, Notice, Row, Screen, T, Buttons } from '../ui/kit';
 import { Top, HelpLabel } from '../ui/page';
 import { colors, WEB_SWITCH } from '../theme';
@@ -316,6 +318,7 @@ export function MoreTab() {
   const status = useStatus();
   const pending = usePending();
   const methods = session?.person.sign_in_methods ?? [];
+  const intro = useIntro();
   return (
     <Screen>
       <Card>
@@ -366,12 +369,19 @@ export function MoreTab() {
         <T small mut>Everything on this phone keeps working with no internet. Changes send by themselves later.</T>
       </Card>
 
+      <Card>
+        <T bold large>Permissions</T>
+        <T small mut>See what this {services.platform === 'web' ? 'browser' : 'phone'} lets SamalaCare use: notifications, microphone, camera and location.</T>
+        <PermissionsButton variant="secondary" />
+      </Card>
+
       <PrivacyCard serverUrl={serverUrl} />
 
       <Card>
         <HelpLabel help="appAbout">About</HelpLabel>
         <T small>SamalaCare holds your family's own know-how about {c.ramName}. It gives no medical advice and is not a medical service.</T>
         <T small>For a copy of your data, or to delete it, email the SamalaCare support team.</T>
+        {intro.available ? <Button testID="intro-replay-more" variant="ghost" icon="▶️" label="Watch the 90-second intro again" onPress={intro.show} /> : null}
       </Card>
       <Button testID="sign-out" variant="secondary" label="Log out of this device" onPress={() => signOut()} />
       <T testID="app-version" small mut center>SamalaCare · version {services.appVersion}</T>

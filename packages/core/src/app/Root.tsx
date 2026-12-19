@@ -18,6 +18,7 @@ import { EditCalmPlan, EditProfile, EditReward, EditRoutine, PlanConflict } from
 import { EditHelpCard, ShowHelpCard } from '../screens/Help';
 import { ChangeMobile, EditMember } from '../screens/People';
 import { Background } from './Background';
+import { IntroGate } from './Intro';
 import { CaregiverApp, CentreApp } from '../screens/Caregiver';
 import { SessionForm } from '../screens/Session';
 import { ManageMedia } from '../screens/Media';
@@ -124,7 +125,9 @@ export function SamalaApp({ services }: { services: PlatformServices }) {
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
       <AppProvider services={services} loading={<Loading />}>
-        <Gate />
+        <IntroGate>
+          <Gate />
+        </IntroGate>
       </AppProvider>
     </View>
   );
