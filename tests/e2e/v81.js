@@ -42,7 +42,14 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   await chooser.setFiles(docs);
   await o.p.waitForFunction(() => /Added 2 documents/.test(document.body.innerText), null, { timeout: 60000 }).catch(() => undefined);
   check('2 documents picked at once are added', /Added 2 documents/.test(await body()), (await body()).slice(0, 300));
-  await o.t('media-School report.pdf').waitFor({ timeout: 30000 }).catch(() => undefined);
+  // The list fills in from the phone's own copy, and may redraw once when the server's copy arrives:
+  // wait until both documents and both "family only" labels are on screen, not just the first one.
+  await o.p.waitForFunction(() => {
+    const t = document.body.innerText;
+    return t.includes('School report.pdf') && t.includes('Therapy plan.docx') && (t.match(/family only/g) || []).length >= 2;
+  }, null, { timeout: 45000 }).catch(() => undefined);
+  await o.t('media-School report.pdf').waitFor({ timeout: 15000 }).catch(() => undefined);
+  await o.t('media-Therapy plan.docx').waitFor({ timeout: 15000 }).catch(() => undefined);
   check('each document is listed with its full name', await btn('media-School report.pdf') && await btn('media-Therapy plan.docx'));
   check('documents are marked "family only"', ((await body()).match(/family only/g) || []).length >= 2);
   const rows = sql(`select string_agg(kind || ':' || for_ram, ',' order by title) from media where circle_id='${circle}'`);
