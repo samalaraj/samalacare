@@ -69,6 +69,9 @@ const tokenOf = (w) => w.p.evaluate(() => JSON.parse(localStorage.getItem('samal
   const where = await signUp(owner, phone, '2468');
   check('sign-up with a PIN leads to the setup conversation', where === 'onboarding', where);
   await onboard(owner);
+  // For about a second after setup the home screen still says "Ram" while the local copy fills in.
+  await owner.p.getByText(/Aarav/).first().waitFor({ timeout: 20000 }).catch(() => undefined);
+  await owner.p.waitForTimeout(1500);
   const home = await body(owner);
   check('home shows the routine with the parent\'s own words (Bus, Walk, Bed)', /Bus/.test(home) && !/Car ride/.test(home) && /Walk/.test(home) && /Bed/.test(home) && !/Walk at/.test(home), home.replace(/\n+/g, ' | ').slice(0, 400));
 
