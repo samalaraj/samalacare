@@ -94,7 +94,7 @@ export function needsYou(input: {
   if (sos) items.push({ key: 'sos', title: 'SOS still open', detail: `Opened by ${sos.by_name ?? 'someone'}. Close it when Ram is calm.`, action: 'Open', priority: 0 });
   const help = input.events.find((e) => e.kind === 'ram_help' && e.at && now.getTime() - new Date(e.at).getTime() < 3600000);
   if (help) items.push({ key: 'help', title: 'Ram asked for help', detail: 'He pressed "I need help" on his phone.', action: 'See', priority: 1 });
-  const left = input.events.find((e) => e.kind === 'fence_exit' && e.at && now.getTime() - new Date(e.at).getTime() < 2 * 3600000);
+  const left = input.events.find((e) => (e.kind === 'fence_exit' || e.kind === 'trip_late') && e.at && now.getTime() - new Date(e.at).getTime() < 2 * 3600000);
   if (left) items.push({ key: 'fence', title: left.text ?? "Ram's phone left a safe place", detail: `At ${clock(left.at)}. Tap to see where his phone is now.`, action: 'See', priority: 0.5 });
   const doneConflicts = new Set(input.events.filter((e) => e.kind === 'plan_conflict_done').map((e) => e.ref_id));
   const conflict = input.events.find((e) => e.kind === 'plan_conflict' && !doneConflicts.has(e.id));
@@ -134,7 +134,7 @@ export function clock(iso: string | null | undefined) {
 /** One thing noted today: what someone said (in their own words) and what it was sorted into. */
 export interface NoteBlock { id: string; at: string; by: string | null; words: string | null; items: Ev[] }
 
-const NOTE_KINDS = new Set(['ram_doing', 'log', 'note', 'hard_moment', 'ram_says', 'routine_done', 'sos_open', 'sos_close', 'ram_help', 'shift_summary', 'session', 'fence_exit', 'reward_given', 'calm_open']);
+const NOTE_KINDS = new Set(['ram_doing', 'log', 'note', 'hard_moment', 'ram_says', 'routine_done', 'sos_open', 'sos_close', 'ram_help', 'shift_summary', 'session', 'fence_exit', 'trip_late', 'reward_given', 'calm_open']);
 
 /**
  * Today's notes for the home screen, newest first. A Talk save stores the person's words (a "said"

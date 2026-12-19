@@ -16,10 +16,11 @@ import * as Notifications from 'expo-notifications';
 import { createAudioPlayer } from 'expo-audio';
 import * as ImagePicker from 'expo-image-picker';
 import * as DocumentPicker from 'expo-document-picker';
+import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { phoneLocation } from './location';
 import { PowerSyncDatabase } from '@powersync/react-native';
-import { AppSchema, colors, Chimes, LockScreen, MediaServices, OnDeviceAi, PlatformServices, SamalaApp, SpeechHandlers } from '@samalacare/core';
+import { AppSchema, colors, Chimes, LockScreen, MediaServices, OnDeviceAi, PickedFile, PlatformServices, SamalaApp, SpeechHandlers } from '@samalacare/core';
 import SamalaAi from 'samala-ai';
 
 // Phone versions of the few platform pieces. Every screen is shared with the browser app.
@@ -217,7 +218,36 @@ function PhoneVideo({ uri }: { uri: string }) {
   return <VideoView player={player} style={{ width: '100%', aspectRatio: 16 / 9, borderRadius: 16 }} nativeControls />;
 }
 
+/** Makes a phone photo small (about 150 KB): longest side 1280 px, smaller again if still big. */
+async function shrinkPhoto(a: ImagePicker.ImagePickerAsset, i: number): Promise<PickedFile> {
+  const base = (a.fileName ?? `Photo ${i + 1}`).replace(/\.[a-z0-9]+$/i, '');
+  try {
+    let out = a.uri; let size = a.fileSize ?? 0;
+    for (const [edge, q] of [[1280, 0.62], [1024, 0.5], [800, 0.5]] as const) {
+      const ctx = ImageManipulator.manipulate(a.uri);
+      const w = a.width ?? 0, h = a.height ?? 0;
+      if (Math.max(w, h) > edge) ctx.resize(w >= h ? { width: edge } : { height: edge });
+      const img = await ctx.renderAsync();
+      const r = await img.saveAsync({ compress: q, format: SaveFormat.JPEG });
+      const info = await FileSystem.getInfoAsync(r.uri);
+      out = r.uri; size = info.exists ? (info.size ?? 0) : 0;
+      if (size > 0 && size <= 220 * 1024) break;
+    }
+    return { uri: out, name: `${base}.jpg`, type: 'image/jpeg', size };
+  } catch {
+    return { uri: a.uri, name: a.fileName ?? `Photo ${i + 1}`, type: a.mimeType ?? 'image/jpeg', size: a.fileSize };
+  }
+}
+
 const media: MediaServices = {
+  async pickMany(kind) {
+    if (kind !== 'photo') { const one = await media.pick(kind); return one ? [one] : []; }
+    const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 1, allowsMultipleSelection: true, selectionLimit: 30, orderedSelection: true });
+    if (r.canceled || !r.assets?.length) return [];
+    const out: PickedFile[] = [];
+    for (let i = 0; i < r.assets.length; i++) out.push(await shrinkPhoto(r.assets[i], i));
+    return out;
+  },
   async pick(kind) {
     if (kind === 'audio') {
       const r = await DocumentPicker.getDocumentAsync({ type: 'audio/*', copyToCacheDirectory: true });

@@ -6,6 +6,9 @@ import { Button, Card, Label, Notice, Row, Screen, T, Buttons } from '../ui/kit'
 import { Top, HelpLabel } from '../ui/page';
 import { colors } from '../theme';
 import { updateMedia, uuid } from '../data/actions';
+import type { PickedFile } from '../services';
+
+const sizeText = (b: number) => (b < 1048576 ? `${Math.max(1, Math.round(b / 1024))} KB` : `${(b / 1048576).toFixed(1)} MB`);
 
 // "My space": photos, videos and music the family adds for Ram. Each device keeps its own copy,
 // so they open with no internet.
@@ -123,26 +126,40 @@ export function ManageMedia() {
   const [open, setOpen] = useState<MediaItem | null>(null);
   if (open) return <Viewer item={open} onBack={() => setOpen(null)} />;
   const add = async (kind: 'photo' | 'video' | 'audio') => {
-    if (!services.media || !session || !c.circleId) return;
+    const m = services.media;
+    if (!m || !session || !c.circleId) return;
     setMsg(null);
-    const f = await services.media.pick(kind);
-    if (!f) return;
     setBusy(kind);
+    let files: PickedFile[] = [];
     try {
-      const title = f.name.replace(/\.[a-z0-9]+$/i, '').slice(0, 60);
-      await services.media.upload(`${session.serverUrl}/api/circles/${c.circleId}/media`, session.token, f, { id: uuid(), title, for_ram: '1' });
-      setMsg({ tone: 'ok', text: `Added. It reaches ${c.ramName}'s phone the next time it is online.` });
-    } catch (e) {
-      setMsg({ tone: 'warn', text: e instanceof Error ? e.message : 'Could not add it. Please try again when online.' });
-    } finally { setBusy(null); }
+      files = m.pickMany && kind !== 'video' ? await m.pickMany(kind) : [await m.pick(kind)].filter((x): x is PickedFile => !!x);
+    } catch { files = []; }
+    if (!files.length) { setBusy(null); return; }
+    let done = 0; let bytes = 0; const failed: string[] = [];
+    for (const f of files) {
+      if (files.length > 1) setMsg({ tone: 'ok', text: `Adding ${done + failed.length + 1} of ${files.length}…` });
+      try {
+        const title = f.name.replace(/\.[a-z0-9]+$/i, '').slice(0, 60);
+        await m.upload(`${session.serverUrl}/api/circles/${c.circleId}/media`, session.token, f, { id: uuid(), title, for_ram: '1' });
+        done++; bytes += f.size ?? 0;
+      } catch (e) {
+        failed.push(e instanceof Error ? e.message : 'Could not add it.');
+      }
+    }
+    setBusy(null);
+    const word = kind === 'photo' ? 'photo' : kind === 'audio' ? 'song' : 'video';
+    const size = bytes > 0 && kind === 'photo' ? ` (${sizeText(bytes)} in all)` : '';
+    if (!failed.length) setMsg({ tone: 'ok', text: files.length === 1 ? `Added. It reaches ${c.ramName}'s phone the next time it is online.` : `Added ${done} ${word}s${size}. They reach ${c.ramName}'s phone the next time it is online.` });
+    else if (!done) setMsg({ tone: 'warn', text: failed[0] ?? 'Could not add it. Please try again when online.' });
+    else setMsg({ tone: 'warn', text: `Added ${done} of ${files.length}. ${failed.length} could not be added: ${failed[0]}` });
   };
   return (
     <Screen>
       <Top title={`${c.ramName}'s space`} help="media" />
-      <T mut>Photos, videos and music for {c.ramName}. They are kept on his phone, so they open with no internet.</T>
+      <T mut>Photos, videos and music for {c.ramName}. You can pick many photos at once; each is made small first. They are kept on his phone, so they open with no internet.</T>
       {services.media ? (
         <Buttons>
-          <Button testID="add-photo" variant="secondary" label="Photo" icon="🖼️" busy={busy === 'photo'} onPress={() => add('photo')} />
+          <Button testID="add-photo" variant="secondary" label="Photos" icon="🖼️" busy={busy === 'photo'} onPress={() => add('photo')} />
           <Button testID="add-video" variant="secondary" label="Video" icon="🎬" busy={busy === 'video'} onPress={() => add('video')} />
           <Button testID="add-audio" variant="secondary" label="Music" icon="🎵" busy={busy === 'audio'} onPress={() => add('audio')} />
         </Buttons>
@@ -158,7 +175,7 @@ export function ManageMedia() {
             {group.map((m) => (
               <Card key={m.id} testID={`media-${m.title}`}>
                 <Row>
-                  <Pressable style={{ flex: 1 }} onPress={() => setOpen(m)}><T>{m.title || m.kind}</T><T small mut>{(m.bytes ?? 0) < 1048576 ? `${Math.max(1, Math.round((m.bytes ?? 0) / 1024))} KB` : `${((m.bytes ?? 0) / 1048576).toFixed(1)} MB`}</T></Pressable>
+                  <Pressable style={{ flex: 1 }} onPress={() => setOpen(m)}><T>{m.title || m.kind}</T><T small mut>{sizeText(m.bytes ?? 0)}</T></Pressable>
                   <Pressable onPress={() => { if (db) updateMedia(db, m.id, { removed: 1 }); }} testID={`remove-${m.title}`} style={{ padding: 8 }}><T bold style={{ color: colors.sos }}>Remove</T></Pressable>
                 </Row>
               </Card>

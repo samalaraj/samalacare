@@ -14,6 +14,9 @@ import { minutesOf, showTime } from '../logic/parser';
 import { addEvent, completeRoutine } from '../data/actions';
 import { rewardStatus, weekNews } from '../logic/care';
 import { Replies } from './Session';
+import { MonthCard } from './Progress';
+import { LearnCard } from './Learning';
+import { OutButtons, OutCards, TripCard, usePlaces, useTrip } from './Places';
 
 export function useCircleData(circleId: string | null) {
   const id = circleId ?? '';
@@ -27,7 +30,7 @@ export function useCircleData(circleId: string | null) {
   return { routine: routine.data, events: events.data, reward: rewards.data[0] ?? null, rewards: rewards.data, members: members.data, loaded: !events.isLoading && !members.isLoading };
 }
 
-const STATUS_KINDS = new Set(['ram_doing', 'routine_done', 'log', 'hard_moment', 'sos_open', 'sos_close', 'ram_help', 'calm_open', 'fence_exit']);
+const STATUS_KINDS = new Set(['ram_doing', 'routine_done', 'log', 'hard_moment', 'sos_open', 'sos_close', 'ram_help', 'calm_open', 'fence_exit', 'trip_late']);
 
 export function describe(e: Ev) {
   switch (e.kind) {
@@ -50,6 +53,7 @@ export function describe(e: Ev) {
     case 'reward_given': return `${e.text ?? 'Reward'} given`;
     case 'reward_reached': return `Earned ${e.text ?? 'a reward'}`;
     case 'fence_exit': return e.text ?? 'Left a safe place';
+    case 'trip_late': return e.text ?? 'Car trip is taking longer';
     case 'plan_conflict': return e.text ?? 'Calm plan changed on two phones';
     case 'plan_conflict_done': return `${e.by_name ?? 'Someone'} picked the calm plan to keep`;
     default: return e.text ?? 'Update';
@@ -59,6 +63,8 @@ export function describe(e: Ev) {
 export function ParentHome() {
   const { session, go } = useApp();
   const c = useCircle();
+  const places = usePlaces(c.circleId);
+  const trip = useTrip(c.circleId);
   const { db } = useApp();
   const d = useCircleData(c.circleId);
   const pending = usePending();
@@ -140,9 +146,17 @@ export function ParentHome() {
         </Row>
       </Card>
 
+      {trip ? <TripCard trip={trip} /> : null}
+      <LearnCard />
+      <OutCards places={places} />
+
       <Button testID="talk" big icon="🎙️" label={`Tell me about ${ram}'s day`} onPress={() => go('talk')} />
+      {places.length ? <OutButtons /> : null}
 
       <TodaysNotes blocks={notes} pending={pending} ram={ram} onAll={() => go('timeline')} />
+
+      <WeekCard events={d.events} ram={ram} always />
+      <MonthCard />
 
       {ramSays ? (
         <Card>
@@ -214,7 +228,6 @@ export function ParentHome() {
         })}
       </View>
 
-      <WeekCard events={d.events} ram={ram} />
       <Gap />
       <T small mut center>SamalaCare holds your family's own know-how. It is not a medical service.</T>
     </Screen>
@@ -229,7 +242,7 @@ export function WeekCard({ events, ram, always }: { events: Ev[]; ram: string; a
   if (!lines.length) return null;
   return (
     <Card tint={colors.okTint} testID="week-news">
-      <HelpLabel help="weekNews">Good news this week</HelpLabel>
+      <HelpLabel help="weekNews">🌱 Good news this week</HelpLabel>
       {lines.map((l) => <T key={l}>{l}</T>)}
     </Card>
   );

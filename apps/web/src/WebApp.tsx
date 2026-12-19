@@ -43,21 +43,54 @@ const picked = new Map<string, File>();
 const objectUrls = new Map<string, string>();
 let audioEl: HTMLAudioElement | null = null;
 
+/** Makes a photo small (about 150 KB) in the browser: longest side 1280 px, JPEG. */
+async function shrinkFile(f: File): Promise<File> {
+  if (!f.type.startsWith('image/') || f.type === 'image/gif' || f.size <= 200 * 1024) return f;
+  try {
+    const bmp = await createImageBitmap(f, { imageOrientation: 'from-image' } as ImageBitmapOptions);
+    let out: Blob | null = null;
+    for (const [edge, q] of [[1280, 0.72], [1024, 0.6], [800, 0.55]] as const) {
+      const k = Math.min(1, edge / Math.max(bmp.width, bmp.height));
+      const c = document.createElement('canvas');
+      c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+      c.getContext('2d')!.drawImage(bmp, 0, 0, c.width, c.height);
+      out = await new Promise<Blob | null>((r) => c.toBlob(r, 'image/jpeg', q));
+      if (out && out.size <= 220 * 1024) break;
+    }
+    bmp.close();
+    if (!out || out.size >= f.size) return f;
+    return new File([out], f.name.replace(/\.[a-z0-9]+$/i, '') + '.jpg', { type: 'image/jpeg' });
+  } catch { return f; }
+}
+
+function chooseFiles(kind: 'photo' | 'video' | 'audio', many: boolean): Promise<File[]> {
+  return new Promise((resolve) => {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.multiple = many;
+    input.accept = kind === 'photo' ? 'image/*' : kind === 'video' ? 'video/*' : 'audio/*';
+    input.onchange = () => resolve(Array.from(input.files ?? []));
+    input.click();
+  });
+}
+
+function keep(f: File): PickedFile {
+  const uri = URL.createObjectURL(f);
+  picked.set(uri, f);
+  return { uri, name: f.name, type: f.type || 'application/octet-stream', size: f.size };
+}
+
 const webMedia: MediaServices = {
-  pick(kind) {
-    return new Promise<PickedFile | null>((resolve) => {
-      const input = document.createElement('input');
-      input.type = 'file';
-      input.accept = kind === 'photo' ? 'image/*' : kind === 'video' ? 'video/*' : 'audio/*';
-      input.onchange = () => {
-        const f = input.files?.[0];
-        if (!f) return resolve(null);
-        const uri = URL.createObjectURL(f);
-        picked.set(uri, f);
-        resolve({ uri, name: f.name, type: f.type || 'application/octet-stream', size: f.size });
-      };
-      input.click();
-    });
+  async pickMany(kind) {
+    const files = await chooseFiles(kind, true);
+    const out: PickedFile[] = [];
+    for (const f of files) out.push(keep(kind === 'photo' ? await shrinkFile(f) : f));
+    return out;
+  },
+  async pick(kind) {
+    const [f] = await chooseFiles(kind, false);
+    if (!f) return null;
+    return keep(kind === 'photo' ? await shrinkFile(f) : f);
   },
   async upload(url, token, file, fields) {
     const f = picked.get(file.uri);

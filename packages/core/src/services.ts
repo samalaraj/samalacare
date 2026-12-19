@@ -110,6 +110,8 @@ export interface PickedFile { uri: string; name: string; type: string; size?: nu
 
 export interface MediaServices {
   pick(kind: 'photo' | 'video' | 'audio'): Promise<PickedFile | null>;
+  /** Several at once. Photos come back already made small (about 150 KB each). */
+  pickMany?(kind: 'photo' | 'video' | 'audio'): Promise<PickedFile[]>;
   /** Sends the file to the server (multipart form, field "file"). */
   upload(url: string, token: string, file: PickedFile, fields: Record<string, string>): Promise<{ id: string }>;
   /** A playable address for a file on this device, downloading it first if needed (so it works offline next time). */

@@ -145,10 +145,50 @@ const tokenOf = (w) => w.p.evaluate(() => JSON.parse(localStorage.getItem('samal
   await owner.t('place-add').click();
   await owner.t('place-name').fill('School');
   await owner.t('place-where').fill('https://www.google.com/maps/@12.9716,77.5946,17z');
+  await owner.t('slot-add').click();
   await owner.t('place-from').fill('9:00 am'); await owner.t('place-to').fill('3:30 pm');
   await owner.t('place-save').click();
   await owner.t('place-School').waitFor().catch(() => undefined);
   check('a safe place can be added from a Google Maps link', await visible(owner, 'place-School'), (await body(owner)).replace(/\n+/g, ' ').slice(0, 300));
+  // Home with two time slots; the morning one overlaps School (travel time).
+  await owner.t('place-add').click();
+  await owner.t('place-name').fill('Home');
+  await owner.t('place-where').fill('12.9600, 77.5800');
+  await owner.t('place-size-500').click();
+  await owner.t('slot-add').click();
+  await owner.t('place-from').fill('7:00 am'); await owner.t('place-to').fill('9:15 am');
+  await owner.t('slot-add').click();
+  await owner.t('place-from-1').fill('4:00 pm'); await owner.t('place-to-1').fill('7:00 am');
+  await owner.t('drive-20').click();
+  await owner.t('place-save').click();
+  await owner.t('place-Home').waitFor().catch(() => undefined);
+  const placesText = await body(owner);
+  check('a place can have several time slots, with a size and car time', /7:00 am to 9:15 am/i.test(placesText) && /4:00 pm to 7:00 am/i.test(placesText) && /500 m/.test(placesText) && /20 min by car/.test(placesText), placesText.replace(/\n+/g, ' ').slice(0, 400));
+  check('overlapping times are shown as travel time', await visible(owner, 'overlap-note'));
+  // In the car now: pick Home, which fills in its car time.
+  await owner.t('quick-car').click();
+  await owner.t('trip-to-Home').click();
+  await owner.t('trip-start').click();
+  await owner.t('trip-card').waitFor({ timeout: 8000 }).catch(() => undefined);
+  check('"In the car now" starts a trip that shows on the page', /In the car to Home/.test(await body(owner)));
+  await owner.t('trip-arrived').click();
+  await owner.p.waitForTimeout(800);
+  check('a trip can be ended with "We\'ve arrived"', !(await visible(owner, 'trip-card')));
+  // We're out: a short place that ends by itself (the browser has no location, so paste one).
+  if (await visible(owner, 'quick-out')) {
+    await owner.t('quick-out').click();
+    await owner.t('out-where').fill('12.9750, 77.6050');
+    await owner.p.getByText('Movie', { exact: true }).click();
+    await owner.t('out-size-750').click();
+    await owner.t('out-hours-2').click();
+    await owner.t('out-save').click();
+    await owner.t('out-Movie').waitFor({ timeout: 8000 }).catch(() => undefined);
+    const outText = await body(owner);
+    check('"We\'re out" adds a short place with a size and end time', /Out at Movie/.test(outText) && /750 m around/.test(outText), outText.replace(/\n+/g, ' ').slice(0, 300));
+    await owner.t('out-end-Movie').click();
+    await owner.p.waitForTimeout(800);
+    check('a "We\'re out" place can be ended early', !(await visible(owner, 'out-Movie')));
+  }
   await owner.t('back').click();
 
   // ---------- 7. passport ----------

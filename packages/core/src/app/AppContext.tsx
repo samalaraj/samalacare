@@ -37,8 +37,8 @@ interface Ctx {
   setSetting<K extends keyof Settings>(k: K, v: Settings[K]): void;
 }
 
-export interface Settings { readAloud: boolean; aiEnabled: boolean; sosOnLock: boolean; shareDevice: boolean }
-const DEFAULT_SETTINGS: Settings = { readAloud: true, aiEnabled: true, sosOnLock: false, shareDevice: false };
+export interface Settings { readAloud: boolean; aiEnabled: boolean; sosOnLock: boolean; shareDevice: boolean; cues: boolean }
+const DEFAULT_SETTINGS: Settings = { readAloud: true, aiEnabled: true, sosOnLock: false, shareDevice: false, cues: true };
 
 const AppCtx = createContext<Ctx | null>(null);
 const SESSION_KEY = 'samalacare.session';

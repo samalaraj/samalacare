@@ -21,8 +21,10 @@ import { Background } from './Background';
 import { CaregiverApp, CentreApp } from '../screens/Caregiver';
 import { SessionForm } from '../screens/Session';
 import { ManageMedia } from '../screens/Media';
-import { Places } from '../screens/Places';
+import { CarTrip, OutNow, Places } from '../screens/Places';
+import { LearningScreen } from '../screens/Learning';
 import { Passport } from '../screens/Passport';
+import { Progress } from '../screens/Progress';
 import { Sessions } from '../screens/Tabs';
 
 function Loading({ text = 'Getting things ready…' }: { text?: string }) {
@@ -84,7 +86,11 @@ function ParentShell() {
     case 'sessions': return <Wrap><Sessions /></Wrap>;
     case 'media': return <Wrap><ManageMedia /></Wrap>;
     case 'places': return <Wrap><Places /></Wrap>;
+    case 'outNow': return <Wrap><OutNow /></Wrap>;
+    case 'carTrip': return <Wrap><CarTrip /></Wrap>;
     case 'passport': return <Wrap><Passport /></Wrap>;
+    case 'progress': return <Wrap><Progress /></Wrap>;
+    case 'learning': return <Wrap><LearningScreen /></Wrap>;
   }
 
   const title = tab === 'home' ? `${greeting()}, ${c.myName}` : tab === 'ram' ? c.ramName : tab === 'circle' ? 'Care circle' : 'More';

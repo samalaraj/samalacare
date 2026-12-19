@@ -22,6 +22,7 @@ builder.Services.AddSingleton<AlertService>();
 builder.Services.AddSingleton<UploadHandler>();
 builder.Services.AddHttpClient();
 builder.Services.AddHostedService<ShiftService>();
+builder.Services.AddHostedService<TripService>();
 builder.Services.AddHostedService<CleanupService>();
 
 var origins = (builder.Configuration["App:AllowedOrigins"] ?? "")
