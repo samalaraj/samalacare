@@ -1,5 +1,5 @@
 # Opens Ram's space (Ram tab > Photos & music) and checks every way to add things is there:
-# Photos, Camera, Video, Music and Document. Then goes back home.
+# Photos, Camera, Video, Music and Document. Then goes back home. (run.js saves the screenshot.)
 appId: com.samalacare.app
 ---
 # The emulator sometimes shows "... isn't responding"; tap Wait if so.
@@ -27,7 +27,6 @@ appId: com.samalacare.app
     id: "add-audio"
 - assertVisible:
     id: "add-file"
-- takeScreenshot: ${OUT}/12-ram-space
 - back
 - tapOn:
     id: "tab-home"
