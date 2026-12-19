@@ -13,6 +13,10 @@ Date: 19 December 2026. Tested version: 0.8.0 (`main` at f48807d) plus one small
 | Android and iPhone | JavaScript bundles built (910 and 911 modules); **not run on a device** | pass (build only) |
 | Redesign walk-through | All 12 tiles on Ram's tab opened, no page errors; Home and Ram tab screenshots checked | pass |
 
+## Found and NOT yet fixed (project team)
+
+- **Microphone permission is missing on Android (found by the user on a phone; my first 0.8.0 round missed it because a JavaScript bundle build does not show the real permissions).** In `apps/mobile/app.json` the `expo-image-picker` plugin has `"microphonePermission": false`, which makes the build add `RECORD_AUDIO` with `tools:node="remove"`. Talk cannot ask for the microphone and SamalaCare is absent from the phone's Microphone list. Fix: delete that one line (confirmed: after deleting it the built manifest has `RECORD_AUDIO`). Check: `node tests/mobile/permissions.js` (34 checks; 5 fail until fixed). Covers microphone, location incl. background, notifications, network, photos/videos/music/documents pickers, camera (intentionally blocked), SMS (blocked) and the iPhone texts.
+
 ## Found and fixed
 
 1. **Two different days' summaries looked like duplicates.** Home showed two "Summary from Lakshmi" cards with the same look but from different days. Yesterday's is now labelled "Yesterday". (`ParentHome.tsx`)

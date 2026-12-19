@@ -6,6 +6,7 @@ The browser version shows its version and the date and time it was built, in the
 
 ## Unreleased: 0.8.0 test round
 
+- New test `tests/mobile/permissions.js` builds the real Android manifest and checks microphone, location (also in the background), notifications, network and the iPhone permission texts. It currently FAILS: the microphone permission is stripped from the Android app (see test report). Fix is with the project team.
 - Yesterday's caregiver and session summaries on Home are labelled "Yesterday". New tests: `tests/api/places.js`, `tests/e2e/v8.js`. See docs/TEST_REPORT.md.
 
 ## 0.8.0: photos, safe places and "What we're learning" (rounds 2 and 3, and the learning AI)
