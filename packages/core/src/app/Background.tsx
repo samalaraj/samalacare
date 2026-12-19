@@ -46,7 +46,10 @@ export function Background() {
   const done = doneToday(d.events);
   const now = new Date();
   const dayKey = now.toDateString();
-  const plan = isRam && chimesOn ? buildChimes(d.routine, done, c.ramName, now) : [];
+  const isParent = !isRam && (c.role === 'owner' || c.role === 'family');
+  const notedToday = d.events.some((e) => e.kind === 'said' && e.by_person_id === c.actor?.personId && e.at && new Date(e.at).toDateString() === dayKey);
+  const plan = isRam && chimesOn ? buildChimes(d.routine, done, c.ramName, now)
+    : isParent && settings.cues ? parentCues(d.routine, c.ramName, now, notedToday) : [];
   const planKey = `${dayKey}|${plan.map((p) => `${p.at.getTime()}:${p.title}`).join(',')}`;
   const lastPlan = useRef('');
   useEffect(() => {
@@ -87,6 +90,27 @@ export function Background() {
   }, [loc, session?.token, isRam, locOn, placesKey, prof.isLoading]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return null;
+}
+
+/**
+ * A parent's phone: one gentle chime when you're up (a little after Ram's wake-up time, never before
+ * 7 AM) and one midday catch-up, today and tomorrow. Never at night, never more than two a day.
+ */
+export function parentCues(routine: Parameters<typeof todaysRoutine>[0], ramName: string, now: Date, notedToday: boolean) {
+  const out: Array<{ at: Date; title: string; body: string }> = [];
+  for (const offset of [0, 1]) {
+    const day = new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset);
+    const wake = todaysRoutine(routine, day).find((i) => /wake|up/i.test(i.label ?? ''));
+    const morning = new Date(day);
+    morning.setMinutes(Math.min(10 * 60, Math.max(7 * 60, (wake ? minutesOf(wake.time_hm) : 7 * 60) + 30)));
+    const midday = new Date(day);
+    midday.setMinutes(13 * 60 + 30);
+    if (morning.getTime() > now.getTime() && !(offset === 0 && notedToday))
+      out.push({ at: morning, title: 'Good morning ☀️', body: `How did ${ramName}'s morning start? Say one sentence.` });
+    if (midday.getTime() > now.getTime())
+      out.push({ at: midday, title: 'Midday catch-up', body: `Anything to note about ${ramName} so far? Ten seconds is enough.` });
+  }
+  return out;
 }
 
 function buildChimes(routine: Parameters<typeof todaysRoutine>[0], done: Set<string>, ramName: string, now: Date) {

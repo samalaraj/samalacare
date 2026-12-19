@@ -23,6 +23,7 @@ import { SessionForm } from '../screens/Session';
 import { ManageMedia } from '../screens/Media';
 import { Places } from '../screens/Places';
 import { Passport } from '../screens/Passport';
+import { Progress } from '../screens/Progress';
 import { Sessions } from '../screens/Tabs';
 
 function Loading({ text = 'Getting things ready…' }: { text?: string }) {
@@ -85,6 +86,7 @@ function ParentShell() {
     case 'media': return <Wrap><ManageMedia /></Wrap>;
     case 'places': return <Wrap><Places /></Wrap>;
     case 'passport': return <Wrap><Passport /></Wrap>;
+    case 'progress': return <Wrap><Progress /></Wrap>;
   }
 
   const title = tab === 'home' ? `${greeting()}, ${c.myName}` : tab === 'ram' ? c.ramName : tab === 'circle' ? 'Care circle' : 'More';

@@ -14,6 +14,7 @@ import { minutesOf, showTime } from '../logic/parser';
 import { addEvent, completeRoutine } from '../data/actions';
 import { rewardStatus, weekNews } from '../logic/care';
 import { Replies } from './Session';
+import { MonthCard } from './Progress';
 
 export function useCircleData(circleId: string | null) {
   const id = circleId ?? '';
@@ -144,6 +145,9 @@ export function ParentHome() {
 
       <TodaysNotes blocks={notes} pending={pending} ram={ram} onAll={() => go('timeline')} />
 
+      <WeekCard events={d.events} ram={ram} always />
+      <MonthCard />
+
       {ramSays ? (
         <Card>
           <HelpLabel help="ramSays">{parseJson<{ question?: string }>(ramSays.data, {}).question ? `${ram} answered: ${parseJson<{ question?: string }>(ramSays.data, {}).question}` : `${ram} says`}</HelpLabel>
@@ -214,7 +218,6 @@ export function ParentHome() {
         })}
       </View>
 
-      <WeekCard events={d.events} ram={ram} />
       <Gap />
       <T small mut center>SamalaCare holds your family's own know-how. It is not a medical service.</T>
     </Screen>
@@ -229,7 +232,7 @@ export function WeekCard({ events, ram, always }: { events: Ev[]; ram: string; a
   if (!lines.length) return null;
   return (
     <Card tint={colors.okTint} testID="week-news">
-      <HelpLabel help="weekNews">Good news this week</HelpLabel>
+      <HelpLabel help="weekNews">🌱 Good news this week</HelpLabel>
       {lines.map((l) => <T key={l}>{l}</T>)}
     </Card>
   );

@@ -209,7 +209,7 @@ export const HELP = {
   todaysNotes: { title: "Today's notes", short: 'Every note added today, newest first.', about: 'Each note shows the time and who added it. "Waiting to send" means it is saved on this phone and goes out when you are back online.', buttons: [['See earlier days', "Opens {ram}'s full timeline."]] },
   needsYou: { title: 'Needs you', short: 'Small jobs waiting for you.', about: 'A short list of things that make SamalaCare work better for {ram}. Tap a card to do it. A card goes away once it is done.' },
   todayList: { title: 'Today', short: "{ram}'s routine for today. Tap to mark done.", about: "Today's activities from the usual day. Tap one to mark it done; {ram} gets a star if it earns one.", buttons: [['○ / ✓', 'Not done yet / done.']] },
-  weekNews: { title: 'Good news this week', short: 'Kind counts from this week.', about: 'A few plain lines about what went well this week, from your own notes. Shown on Sunday and Monday on the home screen, and always on the {ram} tab.' },
+  weekNews: { title: 'Good news this week', short: 'Kind counts from this week.', about: 'A few plain lines about what went well this week, from your own notes. Counted over the last 7 days and compared with the week before. Shown on Home and on the {ram} tab.' },
   waiting: { title: 'Waiting to send', short: 'Notes saved here, not sent yet.', about: 'These are safe on this phone. They send by themselves as soon as there is internet.' },
   ramSays: { title: '{ram} says', short: "{ram}'s own answer, from his phone.", about: "{ram} answered a picture question on his own phone. This is his side of the story." },
   fromCircle: { title: 'From the circle', short: 'Summaries and sessions from helpers.', about: 'Shift summaries from caregivers and session notes from therapists in the last two days. You can reply.' },
@@ -234,6 +234,10 @@ export const HELP = {
   calmSteps: { title: 'What helps, in order', short: 'The steps of the calm plan.', about: 'SOS shows these one at a time. Put the most helpful first.' },
   sessionGoals: { title: 'Goals', short: 'What was worked on.', about: 'Pick the goals from this session and say how each went.' },
   passportNew: { title: 'New lines', short: 'Suggestions from your notes.', about: 'Keep, change or drop each one. Kept lines go into the passport.' },
+  progress: { title: 'Month by month', short: "How {ram}'s months are going, compared with the month before.", about: "Counts from your own entries for each of the last 6 months: calm days, stars, hard moments, how fast he is calm again after SOS, night wakings and sessions. Tap a month to see it. Nothing is sent anywhere; it is counted on this device.", buttons: [['Month chips', 'Pick which month to look at.']], note: 'It is not medical advice.' },
+  monthWorking: { title: "What's working", short: 'Things that went better this month.', about: 'Plain lines from your entries: what helped most when he was upset, goals moving forward, fewer hard moments or night wakings.' },
+  monthNotYet: { title: 'Still hard', short: 'Patterns worth watching.', about: 'When hard moments tend to happen, what most often starts them, and anything that went up compared with last month.' },
+  cues: { title: 'Gentle reminders', short: 'One chime when you are up, one at midday.', about: "A soft chime each morning (a little after {ram}'s wake-up time) and a midday catch-up, so noting his day becomes an easy habit. Never more than two a day, never at night, and the morning one is skipped if you already added a note.", buttons: [['Switch', 'Turn the two daily reminders on or off on this phone.']] },
 } satisfies Record<string, HelpTopic>;
 
 export type HelpKey = keyof typeof HELP;

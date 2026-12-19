@@ -42,6 +42,7 @@ export function RamTab() {
     { key: 'timeline', icon: '🕒', label: 'Timeline', sub: 'Everything logged', help: 'timeline', route: 'timeline', tint: colors.lavender },
     { key: 'routine', icon: '☀️', label: 'Usual day', sub: n(routine.length, 'activity', 'activities'), help: 'routine', route: 'editRoutine', tint: colors.mint },
     { key: 'plan', icon: '🌿', label: 'Calm plan', sub: steps.length ? n(steps.length, 'step', 'steps') : 'Not set yet', help: 'calmPlan', route: 'editCalmPlan', tint: colors.mint },
+    { key: 'progress', icon: '📈', label: 'Month by month', sub: 'Calm days, stars, trends', help: 'progress', route: 'progress', tint: colors.lavender },
     { key: 'passport', icon: '📘', label: 'Care Passport', sub: 'For doctors, school', help: 'passport', route: 'passport', tint: colors.tint },
     { key: 'places', icon: '📍', label: 'Safe places', sub: places.data[0]?.n ? n(places.data[0].n, 'place', 'places') : 'Add home, school', help: 'places', route: 'places', tint: colors.rose },
     { key: 'media', icon: '🖼️', label: 'Photos & music', sub: media.data[0]?.n ? n(media.data[0].n, 'item', 'items') : `${ram}'s space`, help: 'media', route: 'media', tint: colors.lavender },
@@ -333,6 +334,14 @@ export function MoreTab() {
         <HelpLabel help="voice">Voice</HelpLabel>
         <Row><T style={{ flex: 1 }}>Read questions aloud</T><Switch trackColor={{ true: colors.pri, false: colors.line }} thumbColor="#FFFFFF" {...WEB_SWITCH} value={settings.readAloud} onValueChange={(v) => setSetting('readAloud', v)} /></Row>
       </Card>
+
+      {services.chime && c.role !== 'caregiver' ? (
+        <Card>
+          <HelpLabel help="cues">Gentle reminders</HelpLabel>
+          <Row><T style={{ flex: 1 }}>A chime when I'm up, and a midday catch-up</T><Switch trackColor={{ true: colors.pri, false: colors.line }} thumbColor="#FFFFFF" {...WEB_SWITCH} testID="cues" value={settings.cues} onValueChange={(v) => setSetting('cues', v)} /></Row>
+          <T small mut>Two a day at most, never at night. Skipped in the morning if you already added a note.</T>
+        </Card>
+      ) : null}
 
       {services.lockScreen ? (
         <Card>
