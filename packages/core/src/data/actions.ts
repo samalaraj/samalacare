@@ -232,15 +232,40 @@ export async function removeMember(db: AbstractPowerSyncDatabase, id: string) {
   await db.execute("UPDATE membership SET status = 'removed' WHERE id = ?", [id]);
 }
 
-export interface PlaceDraft { id?: string; name: string; lat: number; lng: number; radius_m: number; hours_from: string | null; hours_to: string | null; days: string | null }
+export interface PlaceDraft {
+  id?: string; name: string; lat: number; lng: number; radius_m: number;
+  hours_from: string | null; hours_to: string | null; days: string | null;
+  slots?: string | null; kind?: 'place' | 'out'; until?: string | null; drive_min?: number | null;
+}
 
 export async function savePlace(db: AbstractPowerSyncDatabase, circleId: string, p: PlaceDraft) {
-  if (p.id)
-    await db.execute('UPDATE place SET name = ?, lat = ?, lng = ?, radius_m = ?, hours_from = ?, hours_to = ?, days = ? WHERE id = ?',
-      [p.name, p.lat, p.lng, p.radius_m, p.hours_from, p.hours_to, p.days, p.id]);
-  else
-    await db.execute('INSERT INTO place (id, circle_id, name, lat, lng, radius_m, hours_from, hours_to, days, active, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)',
-      [uuid(), circleId, p.name, p.lat, p.lng, p.radius_m, p.hours_from, p.hours_to, p.days, nowIso()]);
+  const extra = [p.slots ?? null, p.kind ?? 'place', p.until ?? null, p.drive_min ?? null];
+  if (p.id) {
+    await db.execute('UPDATE place SET name = ?, lat = ?, lng = ?, radius_m = ?, hours_from = ?, hours_to = ?, days = ?, slots = ?, kind = ?, until = ?, drive_min = ? WHERE id = ?',
+      [p.name, p.lat, p.lng, p.radius_m, p.hours_from, p.hours_to, p.days, ...extra, p.id]);
+    return p.id;
+  }
+  const id = uuid();
+  await db.execute('INSERT INTO place (id, circle_id, name, lat, lng, radius_m, hours_from, hours_to, days, slots, kind, until, drive_min, active, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)',
+    [id, circleId, p.name, p.lat, p.lng, p.radius_m, p.hours_from, p.hours_to, p.days, ...extra, nowIso()]);
+  return id;
+}
+
+/** Ends a "We're out" place now. */
+export async function endOutPlace(db: AbstractPowerSyncDatabase, id: string) {
+  await db.execute('UPDATE place SET until = ?, active = 0 WHERE id = ?', [nowIso(), id]);
+}
+
+/** "In the car now": pauses leaving alerts until the phone reaches the place (or the family ends it). */
+export async function startTrip(db: AbstractPowerSyncDatabase, circleId: string, t: { toPlaceId: string | null; toName: string; minutes: number; byName: string | null }) {
+  const now = new Date();
+  await db.execute("UPDATE trip SET status = 'ended', ended_at = ? WHERE circle_id = ? AND status IN ('on', 'late')", [now.toISOString(), circleId]);
+  await db.execute("INSERT INTO trip (id, circle_id, to_place_id, to_name, started_at, due_at, status, by_name, created_at) VALUES (?, ?, ?, ?, ?, ?, 'on', ?, ?)",
+    [uuid(), circleId, t.toPlaceId, t.toName, now.toISOString(), new Date(now.getTime() + t.minutes * 60000).toISOString(), t.byName, now.toISOString()]);
+}
+
+export async function endTrip(db: AbstractPowerSyncDatabase, id: string, arrived: boolean) {
+  await db.execute('UPDATE trip SET status = ?, ended_at = ? WHERE id = ?', [arrived ? 'arrived' : 'ended', nowIso(), id]);
 }
 
 export async function removePlace(db: AbstractPowerSyncDatabase, id: string) {

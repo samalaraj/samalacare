@@ -106,6 +106,28 @@ const place = new Table(
     days: column.text,
     active: column.integer,
     created_at: column.text,
+    /** JSON list of time slots: [{ from: "07:00", to: "09:00", days: "mon,tue" }] */
+    slots: column.text,
+    /** place = usual place; out = a short "We're out" place that ends by itself */
+    kind: column.text,
+    until: column.text,
+    drive_min: column.integer,
+  },
+  { indexes: { circle: ['circle_id'] } },
+);
+
+/** "In the car now": while a trip is on, leaving a place is not an alert (family only). */
+const trip = new Table(
+  {
+    circle_id: column.text,
+    to_place_id: column.text,
+    to_name: column.text,
+    started_at: column.text,
+    due_at: column.text,
+    status: column.text,
+    ended_at: column.text,
+    by_name: column.text,
+    created_at: column.text,
   },
   { indexes: { circle: ['circle_id'] } },
 );
@@ -202,6 +224,7 @@ export const AppSchema = new Schema({
   help_card,
   media,
   place,
+  trip,
   last_location,
   passport_line,
   event,

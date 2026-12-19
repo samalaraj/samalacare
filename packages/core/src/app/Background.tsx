@@ -78,7 +78,7 @@ export function Background() {
   // Ram's phone: share location and watch the safe places, only when the family turned it on.
   const loc = services.location;
   const locOn = isRam && (prof.data[0]?.location_on ?? 0) === 1;
-  const placesKey = places.map((p) => `${p.id}:${p.lat}:${p.lng}:${p.radius_m}`).join('|');
+  const placesKey = places.map((p) => `${p.id}:${p.lat}:${p.lng}:${p.radius_m}:${p.until ?? ""}`).join('|');
   const lastLoc = useRef('');
   useEffect(() => {
     if (!loc || !session || !isRam || prof.isLoading) return;

@@ -33,6 +33,7 @@ public class SmsOptions
     public string SosTemplate { get; set; } = "SamalaCare: {who} opened SOS for {ram} at {time}. Open the app for the calm plan.";
     public string HelpTemplate { get; set; } = "SamalaCare: {ram} pressed I need help at {time}. Please check on him.";
     public string FenceTemplate { get; set; } = "SamalaCare: {ram}'s phone left {place} at {time}. Last seen: {map}";
+    public string TripTemplate { get; set; } = "SamalaCare: the car trip to {place} with {ram} is taking longer than expected ({time}). Last seen: {map}";
     public string InviteTemplate { get; set; } = "{who} added you to {ram}'s circle on SamalaCare. Sign in with this mobile number at {link}";
 }
 

@@ -26,20 +26,66 @@ public static class LocationEndpoints
         return 2 * R * Math.Asin(Math.Sqrt(a));
     }
 
-    public record Place(string Id, string Name, double Lat, double Lng, int RadiusM, string? HoursFrom, string? HoursTo, string? Days);
+    public record Place(string Id, string Name, double Lat, double Lng, int RadiusM, string? HoursFrom, string? HoursTo, string? Days,
+        string? Slots = null, string? Kind = null, DateTime? Until = null)
+    {
+        public bool Live(DateTimeOffset at) => Kind != "out" || Until is null || at <= UntilUtc;
+        public DateTimeOffset? UntilUtc => Until is null ? null : new DateTimeOffset(DateTime.SpecifyKind(Until.Value, DateTimeKind.Utc));
+    }
 
-    /// <summary>Is this place "watched" at this moment (inside its hours and days)?</summary>
-    public static bool Watched(Place p, DateTimeOffset at, TimeZoneInfo zone) =>
-        p.HoursFrom is null || p.HoursTo is null || ShiftWindowNoGrace(p.HoursFrom, p.HoursTo, p.Days, at, zone);
+    public record Slot(string? From, string? To, string? Days);
+
+    public const string PlaceColumns = "id AS Id, name AS Name, lat AS Lat, lng AS Lng, radius_m AS RadiusM, hours_from AS HoursFrom, hours_to AS HoursTo, days AS Days, slots AS Slots, kind AS Kind, until AS Until";
+
+    public static List<Slot> SlotsOf(Place p)
+    {
+        if (!string.IsNullOrWhiteSpace(p.Slots))
+        {
+            try
+            {
+                var list = System.Text.Json.JsonSerializer.Deserialize<List<Slot>>(p.Slots, new System.Text.Json.JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+                if (list is not null) return list.Where(x => !string.IsNullOrWhiteSpace(x.From) && !string.IsNullOrWhiteSpace(x.To)).ToList();
+            }
+            catch (System.Text.Json.JsonException) { /* fall back to the single window */ }
+        }
+        return p.HoursFrom is null || p.HoursTo is null ? new() : new() { new Slot(p.HoursFrom, p.HoursTo, p.Days) };
+    }
+
+    /// <summary>
+    /// Is this place "watched" at this moment? A "We're out" place: until it ends. A usual place:
+    /// inside any of its time slots (no slots = any time).
+    /// </summary>
+    public static bool Watched(Place p, DateTimeOffset at, TimeZoneInfo zone)
+    {
+        if (p.Kind == "out") return p.Live(at);
+        var slots = SlotsOf(p);
+        return slots.Count == 0 || slots.Any(s => ShiftWindowNoGrace(s.From!, s.To!, s.Days, at, zone));
+    }
+
+    /// <summary>
+    /// Should leaving this place tell the family right now? Not while a car trip is on. While a
+    /// "We're out" place is on, only that place counts. When two usual places' times overlap, the
+    /// overlap is travel time between them, so leaving one is fine.
+    /// </summary>
+    public static bool AlertOnExit(Place left, IReadOnlyList<Place> places, DateTimeOffset at, TimeZoneInfo zone, bool onTrip)
+    {
+        if (onTrip || !Watched(left, at, zone)) return false;
+        var outNow = places.Where(p => p.Kind == "out" && Watched(p, at, zone)).ToList();
+        if (outNow.Count > 0) return left.Kind == "out";
+        if (left.Kind == "out") return true;
+        return !places.Any(p => p.Id != left.Id && p.Kind != "out" && SlotsOf(p).Count > 0 && Watched(p, at, zone));
+    }
 
     private static bool ShiftWindowNoGrace(string from, string to, string? days, DateTimeOffset at, TimeZoneInfo zone)
     {
         var local = TimeZoneInfo.ConvertTime(at, zone);
         var keys = new[] { "sun", "mon", "tue", "wed", "thu", "fri", "sat" };
-        if (!string.IsNullOrWhiteSpace(days) && !days.Split(',').Contains(keys[(int)local.DayOfWeek])) return false;
         if (!TimeSpan.TryParse(from, out var f) || !TimeSpan.TryParse(to, out var t)) return true;
         var now = local.TimeOfDay;
-        return f <= t ? now >= f && now <= t : now >= f || now <= t;
+        bool DayOk(DateTimeOffset d) => string.IsNullOrWhiteSpace(days) || days.Split(',').Contains(keys[(int)d.DayOfWeek]);
+        if (f <= t) return DayOk(local) && now >= f && now <= t;
+        // Past midnight (such as 9 pm to 7 am): the morning part belongs to the day before.
+        return (now >= f && DayOk(local)) || (now <= t && DayOk(local.AddDays(-1)));
     }
 
     public static void Map(WebApplication app)
@@ -54,7 +100,9 @@ public static class LocationEndpoints
             if (circleId is null) return Results.Ok(new { ok = false, reason = "location is off" });
             var zone = ShiftWindow.Zone(config);
             var places = (await c.QueryAsync<Place>(
-                "SELECT id AS Id, name AS Name, lat AS Lat, lng AS Lng, radius_m AS RadiusM, hours_from AS HoursFrom, hours_to AS HoursTo, days AS Days FROM place WHERE circle_id=@circleId AND active=1", new { circleId })).ToList();
+                $"SELECT {PlaceColumns} FROM place WHERE circle_id=@circleId AND active=1 AND (until IS NULL OR until > now() - interval '1 day')", new { circleId })).ToList();
+            var trip = await c.QueryFirstOrDefaultAsync<(string Id, string? ToPlaceId, DateTime DueAt)?>(
+                "SELECT id, to_place_id, due_at FROM trip WHERE circle_id=@circleId AND status IN ('on','late') AND due_at > now() - interval '3 hours' ORDER BY started_at DESC LIMIT 1", new { circleId });
 
             var points = (req.Points ?? new()).Where(p => Math.Abs(p.Lat) <= 90 && Math.Abs(p.Lng) <= 180).OrderBy(p => p.At ?? DateTimeOffset.UtcNow).Take(500).ToList();
             var prev = await c.QueryFirstOrDefaultAsync<(double Lat, double Lng, DateTime At)?>(
@@ -63,15 +111,22 @@ public static class LocationEndpoints
             {
                 var at = p.At ?? DateTimeOffset.UtcNow;
                 if (at > DateTimeOffset.UtcNow.AddMinutes(5)) at = DateTimeOffset.UtcNow;
-                var inside = places.FirstOrDefault(pl => Metres(pl.Lat, pl.Lng, p.Lat, p.Lng) <= pl.RadiusM + Math.Min(p.Accuracy ?? 0, 100));
+                var inside = places.FirstOrDefault(pl => pl.Live(at) && Metres(pl.Lat, pl.Lng, p.Lat, p.Lng) <= pl.RadiusM + Math.Min(p.Accuracy ?? 0, 100));
                 await c.ExecuteAsync("INSERT INTO location_log(circle_id, lat, lng, accuracy_m, place_id, at) VALUES (@circleId, @Lat, @Lng, @acc, @placeId, @at)",
                     new { circleId, p.Lat, p.Lng, acc = (int?)p.Accuracy, placeId = inside?.Id, at });
                 // Also catch a "left" from the pings, in case the phone's own fence did not fire.
                 if (prev is not null)
                 {
-                    var was = places.FirstOrDefault(pl => Metres(pl.Lat, pl.Lng, prev.Value.Lat, prev.Value.Lng) <= pl.RadiusM);
-                    if (was is not null && inside is null && Metres(was.Lat, was.Lng, p.Lat, p.Lng) > was.RadiusM + 75 && Watched(was, at, zone))
+                    var was = places.FirstOrDefault(pl => pl.Live(at) && Metres(pl.Lat, pl.Lng, prev.Value.Lat, prev.Value.Lng) <= pl.RadiusM);
+                    if (was is not null && inside is null && Metres(was.Lat, was.Lng, p.Lat, p.Lng) > was.RadiusM + 75 && AlertOnExit(was, places, at, zone, trip is not null))
                         await FenceExitAsync(c, alerts, circleId, was, p.Lat, p.Lng, at);
+                }
+                // A car trip ends when the phone reaches the place it was going to.
+                if (trip is { ToPlaceId: not null } tr && places.FirstOrDefault(pl => pl.Id == tr.ToPlaceId) is { } dest
+                    && Metres(dest.Lat, dest.Lng, p.Lat, p.Lng) <= dest.RadiusM + Math.Min(p.Accuracy ?? 0, 100))
+                {
+                    await c.ExecuteAsync("UPDATE trip SET status='arrived', ended_at=@at WHERE id=@Id", new { tr.Id, at });
+                    trip = null;
                 }
                 prev = (p.Lat, p.Lng, at.UtcDateTime);
                 await c.ExecuteAsync(@"INSERT INTO last_location(id, circle_id, lat, lng, accuracy_m, place_name, at) VALUES (@circleId, @circleId, @Lat, @Lng, @acc, @name, @at)
@@ -84,7 +139,7 @@ public static class LocationEndpoints
                 var place = places.FirstOrDefault(pl => pl.Id == fence.PlaceId);
                 var at = fence.At ?? DateTimeOffset.UtcNow;
                 var last = points.LastOrDefault();
-                if (place is not null && Watched(place, at, zone))
+                if (place is not null && AlertOnExit(place, places, at, zone, trip is not null))
                     await FenceExitAsync(c, alerts, circleId, place, last?.Lat, last?.Lng, at);
             }
             return Results.Ok(new { ok = true });

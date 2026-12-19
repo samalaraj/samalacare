@@ -42,7 +42,8 @@ public class UploadHandler(Db db, AlertService alerts, SmsSender sms, IOptions<S
     {
         ["consent"] = new[] { "circle_id", "kind", "answer", "text_version", "created_at" },
         ["ram_profile"] = new[] { "circle_id", "name", "age", "about", "loves", "hard", "helps", "chimes", "location_on" },
-        ["place"] = new[] { "circle_id", "name", "lat", "lng", "radius_m", "hours_from", "hours_to", "days", "active" },
+        ["place"] = new[] { "circle_id", "name", "lat", "lng", "radius_m", "hours_from", "hours_to", "days", "active", "slots", "kind", "until", "drive_min" },
+        ["trip"] = new[] { "circle_id", "to_place_id", "to_name", "started_at", "due_at", "status", "ended_at", "by_name" },
         ["passport_line"] = new[] { "circle_id", "section", "text", "sources", "status", "rule_key" },
         // link_token is never written by a device: the server makes it (see HelpEndpoints).
         ["help_card"] = new[] { "circle_id", "know", "helps", "avoid", "contacts", "on_lock" },
@@ -54,9 +55,9 @@ public class UploadHandler(Db db, AlertService alerts, SmsSender sms, IOptions<S
         ["media"] = new[] { "circle_id", "title", "for_ram", "removed" },
     };
 
-    private static readonly HashSet<string> IntColumns = new() { "age", "earns_star", "active", "call_after_min", "stars", "daily", "ram_visible", "alerts_on", "chimes", "on_lock", "for_ram", "removed", "location_on", "radius_m", "active" };
+    private static readonly HashSet<string> IntColumns = new() { "age", "earns_star", "active", "call_after_min", "stars", "daily", "ram_visible", "alerts_on", "chimes", "on_lock", "for_ram", "removed", "location_on", "radius_m", "active", "drive_min" };
     private static readonly HashSet<string> RealColumns = new() { "lat", "lng" };
-    private static readonly HashSet<string> TimeColumns = new() { "at", "created_at", "backup_skipped_at" };
+    private static readonly HashSet<string> TimeColumns = new() { "at", "created_at", "backup_skipped_at", "until", "started_at", "due_at", "ended_at" };
 
     public async Task<int> ApplyAsync(string me, List<CrudOp> batch)
     {
@@ -231,6 +232,7 @@ public class UploadHandler(Db db, AlertService alerts, SmsSender sms, IOptions<S
             case "reward":
             case "help_card":
             case "place":
+            case "trip":
             case "passport_line":
                 return await FamilyRecordAsync(c, me, op, d);
 

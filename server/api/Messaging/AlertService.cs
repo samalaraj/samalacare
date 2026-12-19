@@ -16,7 +16,7 @@ public class AlertService(Db db, SmsSender sms, IOptions<SmsOptions> smsOpt, ICo
         catch { return TimeZoneInfo.CreateCustomTimeZone("IST", TimeSpan.FromMinutes(330), "IST", "IST"); }
     }
 
-    /// <summary>kind: sos_open | ram_help | fence_exit. For fence_exit, byName is the place's name.</summary>
+    /// <summary>kind: sos_open | ram_help | fence_exit | trip_late. For fence_exit, byName is the place's name.</summary>
     public void Fire(string circleId, string kind, string? byPersonId, string? byName, DateTimeOffset at, double? lat = null, double? lng = null)
     {
         // Don't hold up the phone's upload; send in the background.
@@ -40,6 +40,7 @@ public class AlertService(Db db, SmsSender sms, IOptions<SmsOptions> smsOpt, ICo
         {
             "sos_open" => smsOpt.Value.SosTemplate,
             "fence_exit" => smsOpt.Value.FenceTemplate,
+            "trip_late" => smsOpt.Value.TripTemplate,
             _ => smsOpt.Value.HelpTemplate,
         };
         var text = template.Replace("{who}", byName ?? "Someone").Replace("{ram}", ram).Replace("{time}", time)
@@ -50,6 +51,7 @@ public class AlertService(Db db, SmsSender sms, IOptions<SmsOptions> smsOpt, ICo
         {
             "sos_open" => $"SOS opened for {ram} by {byName ?? "someone"}",
             "fence_exit" => $"{ram}'s phone left {byName ?? "a safe place"}",
+            "trip_late" => $"The car trip to {byName ?? "a place"} with {ram} is taking longer than expected",
             _ => $"{ram} pressed \"I need help\"",
         };
         await c.ExecuteAsync("INSERT INTO desk_alert(id, circle_id, kind, text, lat, lng, created_at) VALUES (@id, @circleId, @kind, @deskText, @lat, @lng, @at)",
