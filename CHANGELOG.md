@@ -16,6 +16,12 @@ The browser version shows its version and the date and time it was built, in the
   "Open" hands it to another app on the phone, or downloads it in the browser.
 - **Tests:** every Android build now fails if the microphone, camera, notifications or location permission is
   missing; the emulator check fails if the app does not ask for them on first open; the phone test checks they are declared.
+- **Full feature checklist** (`docs/REGRESSION_CHECKLIST.md`): every feature that works today and the test that checks it.
+  A new GitHub check, "Full feature checklist", runs every server and browser test against the whole server on every
+  pull request and push, plus the phone permission test; it fails if anything breaks or if the checklist and release
+  note were not updated. New tests for documents, the Camera button, programs being refused, and permissions on a
+  fresh install (camera and notifications allowed, location not asked early, nothing asked twice). Release notes now
+  live in `docs/releases/`.
 
 ## 0.8.0 test round
 

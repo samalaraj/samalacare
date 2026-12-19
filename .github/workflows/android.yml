@@ -19,7 +19,7 @@ on:
     branches: [main]
     tags: ['v*']
   pull_request:
-    paths: ['apps/mobile/**', 'packages/core/**', '.github/workflows/android.yml', '.github/scripts/**']
+    paths: ['apps/mobile/**', 'packages/core/**', 'server/**', 'tests/android/**', 'tests/mobile/**', '.github/workflows/android.yml', '.github/workflows/phone-test.yml', '.github/scripts/**']
 
 permissions:
   contents: write

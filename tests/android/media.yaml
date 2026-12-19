@@ -1,0 +1,33 @@
+# Opens Ram's space (Ram tab > Photos & music) and checks every way to add things is there:
+# Photos, Camera, Video, Music and Document. Then goes back home.
+appId: com.samalacare.app
+---
+# The emulator sometimes shows "... isn't responding"; tap Wait if so.
+- tapOn:
+    text: "Wait"
+    optional: true
+- tapOn:
+    id: "tab-ram"
+- scrollUntilVisible:
+    element:
+      id: "open-media"
+    direction: DOWN
+    timeout: 20000
+- tapOn:
+    id: "open-media"
+- extendedWaitUntil:
+    visible:
+      id: "add-photo"
+    timeout: 20000
+- assertVisible:
+    id: "add-camera"
+- assertVisible:
+    id: "add-video"
+- assertVisible:
+    id: "add-audio"
+- assertVisible:
+    id: "add-file"
+- takeScreenshot: ${OUT}/12-ram-space
+- back
+- tapOn:
+    id: "tab-home"
