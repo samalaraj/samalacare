@@ -348,9 +348,11 @@ cd /opt/samalacare
 ./deploy/backup.sh
 git pull
 cd deploy && docker compose up -d --build
+docker compose restart powersync
 ```
 
-Database changes apply automatically when the middle layer starts.
+Database changes apply automatically when the middle layer starts. PowerSync is restarted after it, so it
+picks up any change to what each phone receives (`server/powersync/sync-config.yaml`).
 
 ### Things worth knowing
 
