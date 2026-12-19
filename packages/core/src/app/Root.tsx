@@ -22,6 +22,7 @@ import { CaregiverApp, CentreApp } from '../screens/Caregiver';
 import { SessionForm } from '../screens/Session';
 import { ManageMedia } from '../screens/Media';
 import { CarTrip, OutNow, Places } from '../screens/Places';
+import { LearningScreen } from '../screens/Learning';
 import { Passport } from '../screens/Passport';
 import { Progress } from '../screens/Progress';
 import { Sessions } from '../screens/Tabs';
@@ -89,6 +90,7 @@ function ParentShell() {
     case 'carTrip': return <Wrap><CarTrip /></Wrap>;
     case 'passport': return <Wrap><Passport /></Wrap>;
     case 'progress': return <Wrap><Progress /></Wrap>;
+    case 'learning': return <Wrap><LearningScreen /></Wrap>;
   }
 
   const title = tab === 'home' ? `${greeting()}, ${c.myName}` : tab === 'ram' ? c.ramName : tab === 'circle' ? 'Care circle' : 'More';

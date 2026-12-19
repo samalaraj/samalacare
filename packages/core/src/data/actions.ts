@@ -286,3 +286,17 @@ export async function savePassportLine(db: AbstractPowerSyncDatabase, circleId: 
     await db.execute('INSERT INTO passport_line (id, circle_id, section, text, sources, status, rule_key, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
       [l.id ?? uuid(), circleId, l.section, l.text, sources, l.status, l.rule_key ?? null, nowIso()]);
 }
+
+/** "What we're learning": change one routine item's time after the parent's yes. */
+export async function setRoutineTime(db: AbstractPowerSyncDatabase, id: string, timeHm: string) {
+  await db.execute('UPDATE routine_item SET time_hm = ?, updated_at = ? WHERE id = ?', [timeHm, nowIso(), id]);
+}
+
+/** Adds an item on some days only (such as a weekend nap). */
+export async function addRoutineItem(db: AbstractPowerSyncDatabase, circleId: string, item: { time_hm: string; label: string; icon: string; days: string }) {
+  await db.execute(
+    `INSERT INTO routine_item (id, circle_id, time_hm, label, icon, earns_star, days, active, version, updated_at)
+     VALUES (?, ?, ?, ?, ?, 0, ?, 1, 1, ?)`,
+    [uuid(), circleId, item.time_hm, item.label, item.icon, item.days, nowIso()],
+  );
+}

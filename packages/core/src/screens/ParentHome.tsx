@@ -15,6 +15,7 @@ import { addEvent, completeRoutine } from '../data/actions';
 import { rewardStatus, weekNews } from '../logic/care';
 import { Replies } from './Session';
 import { MonthCard } from './Progress';
+import { LearnCard } from './Learning';
 import { OutButtons, OutCards, TripCard, usePlaces, useTrip } from './Places';
 
 export function useCircleData(circleId: string | null) {
@@ -146,6 +147,7 @@ export function ParentHome() {
       </Card>
 
       {trip ? <TripCard trip={trip} /> : null}
+      <LearnCard />
       <OutCards places={places} />
 
       <Button testID="talk" big icon="🎙️" label={`Tell me about ${ram}'s day`} onPress={() => go('talk')} />

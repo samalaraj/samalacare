@@ -11,6 +11,7 @@ import { useCircleData } from './ParentHome';
 import { HelpCardView, useHelpCard } from './Help';
 import { dayStory, rewardStatus, storyAnswers, storyQuestions } from '../logic/care';
 import { MySpace, MediaTab } from './Media';
+import { orderChoices } from '../logic/learn';
 
 // Ram's own screen. Calm, predictable, the same layout every day. Only now and next,
 // his stars and his calm corner. No logs, no reports, no adults' messages about him.
@@ -27,6 +28,15 @@ export function RamApp() {
   const help = useHelpCard(c.circleId, c.ramName);
   const [view, setView] = useState<View_>('home');
   const [spaceTab, setSpaceTab] = useState<MediaTab>('photo');
+  // Free-time choices he picks most come first. Counted on this phone only.
+  const [picks, setPicks] = useState<Record<string, number>>({});
+  useEffect(() => { services.storage.get('samalacare.free.picks').then((v) => { try { setPicks(v ? JSON.parse(v) : {}); } catch { /* ignore */ } }).catch(() => undefined); }, [services]);
+  const choose = (k: MediaTab) => {
+    const next = { ...picks, [k]: (picks[k] ?? 0) + 1 };
+    setPicks(next);
+    services.storage.set('samalacare.free.picks', JSON.stringify(next)).catch(() => undefined);
+    setSpaceTab(k); setView('space');
+  };
 
   // Tapping the help card on the lock screen opens it big.
   useEffect(() => services.onAction?.((a) => { if (a === 'help') setView('help'); }), [services]);
@@ -157,8 +167,8 @@ export function RamApp() {
         <View style={{ gap: 8 }}>
           <T small bold mut center style={{ letterSpacing: 1 }}>WHAT WOULD YOU LIKE?</T>
           <View style={{ flexDirection: 'row', gap: 10 }}>
-            {([['audio', '🎵', 'Music'], ['photo', '🖼️', 'Photos']] as const).map(([k, icon, label]) => (
-              <Pressable key={k} testID={`ram-free-${k}`} accessibilityRole="button" accessibilityLabel={label} onPress={() => { setSpaceTab(k); setView('space'); }}
+            {orderChoices(['audio', 'photo'] as MediaTab[], picks).map((k) => [k, k === 'audio' ? '🎵' : '🖼️', k === 'audio' ? 'Music' : 'Photos'] as const).map(([k, icon, label]) => (
+              <Pressable key={k} testID={`ram-free-${k}`} accessibilityRole="button" accessibilityLabel={label} onPress={() => choose(k)}
                 style={({ pressed }) => ({ flex: 1, alignItems: 'center', gap: 4, paddingVertical: 14, borderRadius: 18, backgroundColor: colors.card, borderWidth: 1, borderColor: pressed ? colors.pri : colors.line })}>
                 <Text maxFontSizeMultiplier={1} style={{ fontSize: 36 }}>{icon}</Text>
                 <T bold large>{label}</T>

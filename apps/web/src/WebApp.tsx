@@ -49,7 +49,7 @@ async function shrinkFile(f: File): Promise<File> {
   try {
     const bmp = await createImageBitmap(f, { imageOrientation: 'from-image' } as ImageBitmapOptions);
     let out: Blob | null = null;
-    for (const [edge, q] of [[1280, 0.72], [1024, 0.6]] as const) {
+    for (const [edge, q] of [[1280, 0.72], [1024, 0.6], [800, 0.55]] as const) {
       const k = Math.min(1, edge / Math.max(bmp.width, bmp.height));
       const c = document.createElement('canvas');
       c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);

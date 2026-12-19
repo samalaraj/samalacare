@@ -4,6 +4,28 @@ Each Android build is named `SamalaCare-android-v<version>-build<number>.apk`. T
 build number are also shown in the app: at the bottom of the log-in screen, and under **More**.
 The browser version shows its version and the date and time it was built, in the same places.
 
+## 0.8.0: photos, safe places and "What we're learning" (rounds 2 and 3, and the learning AI)
+
+- **Many photos at once.** In Ram's space, "Photos" lets you pick as many as you like. Each one is made small
+  before it is sent (longest side 1280 px, JPEG; about 150 KB for a normal photo), on the phone and in the
+  browser, so Ram's phone does not fill up. Music can also be picked several at a time.
+- **Safe places with several times.** A place can have as many times and days as you need, such as Home
+  7 to 9 AM on school days and 4 PM to 7 AM every day. Times may overlap with another place: the overlap counts
+  as travel time, so leaving one then is not an alert. The size is now a slider from 100 m to 1 km.
+- **In the car now.** Pick where you are going (each place can keep its usual car time from Home). Leaving
+  alerts pause until Ram's phone reaches the place, then the trip ends by itself. If it has not arrived
+  15 minutes after it was due, the family gets a text and the support desk is told.
+- **We're out.** A quick button on Home adds a short safe place around where you are now (a movie, an event),
+  with a size from 100 m to 1 km and an end time. While it is on, it is the only place that counts. It ends by itself.
+- **What we're learning** (a new tile on Ram's tab, and at most one card a day on Home). From the last 4 weeks
+  of Ram's own notes, worked out on the phone or in the browser, never sent anywhere: when things really
+  happen against his usual day, a nap that is not in his day, night waking, when hard moments happen and
+  what starts them, and which calm step helps most. It only suggests; nothing changes until a parent taps yes,
+  and then Ram's phone follows the new day. "Not now" hides a suggestion for a week.
+- **Ram's phone:** in free time, the choice he picks most (music or photos) comes first. Counted on his phone only.
+- Server: new database step `007_places_v2.sql` (runs by itself on start), a new sync table `trip` (the
+  PowerSync sync rules changed, so restart PowerSync after deploying), and a minute-by-minute check for late trips.
+
 ## 0.7.0: new design (round 1 of the phase 2 changes)
 
 - **"Blue and lavender" colours**, chosen by the family from three options: a soft periwinkle blue with lavender

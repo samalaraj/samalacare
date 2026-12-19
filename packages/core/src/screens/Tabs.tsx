@@ -42,6 +42,7 @@ export function RamTab() {
     { key: 'timeline', icon: '🕒', label: 'Timeline', sub: 'Everything logged', help: 'timeline', route: 'timeline', tint: colors.lavender },
     { key: 'routine', icon: '☀️', label: 'Usual day', sub: n(routine.length, 'activity', 'activities'), help: 'routine', route: 'editRoutine', tint: colors.mint },
     { key: 'plan', icon: '🌿', label: 'Calm plan', sub: steps.length ? n(steps.length, 'step', 'steps') : 'Not set yet', help: 'calmPlan', route: 'editCalmPlan', tint: colors.mint },
+    { key: 'learning', icon: '✨', label: "What we're learning", sub: 'His real day, nights, what helps', help: 'learning', route: 'learning', tint: colors.lavender },
     { key: 'progress', icon: '📈', label: 'Month by month', sub: 'Calm days, stars, trends', help: 'progress', route: 'progress', tint: colors.lavender },
     { key: 'passport', icon: '📘', label: 'Care Passport', sub: 'For doctors, school', help: 'passport', route: 'passport', tint: colors.tint },
     { key: 'places', icon: '📍', label: 'Safe places', sub: places.data[0]?.n ? n(places.data[0].n, 'place', 'places') : 'Add home, school', help: 'places', route: 'places', tint: colors.rose },

@@ -218,12 +218,12 @@ function PhoneVideo({ uri }: { uri: string }) {
   return <VideoView player={player} style={{ width: '100%', aspectRatio: 16 / 9, borderRadius: 16 }} nativeControls />;
 }
 
-/** Makes a phone photo small (about 150 KB): longest side 1280 px, then 1024 px if still big. */
+/** Makes a phone photo small (about 150 KB): longest side 1280 px, smaller again if still big. */
 async function shrinkPhoto(a: ImagePicker.ImagePickerAsset, i: number): Promise<PickedFile> {
   const base = (a.fileName ?? `Photo ${i + 1}`).replace(/\.[a-z0-9]+$/i, '');
   try {
     let out = a.uri; let size = a.fileSize ?? 0;
-    for (const [edge, q] of [[1280, 0.62], [1024, 0.5]] as const) {
+    for (const [edge, q] of [[1280, 0.62], [1024, 0.5], [800, 0.5]] as const) {
       const ctx = ImageManipulator.manipulate(a.uri);
       const w = a.width ?? 0, h = a.height ?? 0;
       if (Math.max(w, h) > edge) ctx.resize(w >= h ? { width: edge } : { height: edge });
