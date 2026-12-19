@@ -5,6 +5,7 @@ import type { PlatformServices } from '../services';
 import { colors } from '../theme';
 import { Gap, Screen, T } from '../ui/kit';
 import { Header, OfflineStrip, TabBar } from '../ui/parts';
+import { Frame, RamNameCtx } from '../ui/page';
 import { greeting } from '../logic/day';
 import { SignIn } from '../screens/SignIn';
 import { BackupEmail, Onboarding } from '../screens/Onboarding';
@@ -34,8 +35,12 @@ function Loading({ text = 'Getting things ready…' }: { text?: string }) {
 }
 
 function Signed() {
-  const { session } = useApp();
   const c = useCircle();
+  return <RamNameCtx.Provider value={c.ramName || 'your child'}><SignedInner c={c} /></RamNameCtx.Provider>;
+}
+
+function SignedInner({ c }: { c: ReturnType<typeof useCircle> }) {
+  const { session } = useApp();
   if (session?.mode === 'ram') return <><Background /><RamApp /></>;
   if (c.loading) return <Loading />;
   // Already part of a family on the server: wait for it to arrive on this device, never start setup again.
@@ -85,7 +90,7 @@ function ParentShell() {
   const title = tab === 'home' ? `${greeting()}, ${c.myName}` : tab === 'ram' ? c.ramName : tab === 'circle' ? 'Care circle' : 'More';
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
-      <Header title={title} />
+      <Header title={title} help={tab === 'home' ? 'home' : tab === 'ram' ? 'ram' : tab === 'circle' ? 'circle' : 'more'} />
       <OfflineStrip waiting={pending.size} />
       <View style={{ flex: 1 }}>
         {tab === 'home' ? <ParentHome /> : tab === 'ram' ? <RamTab /> : tab === 'circle' ? <CircleTab /> : <MoreTab />}
@@ -98,11 +103,7 @@ function ParentShell() {
 function Wrap({ children }: { children: React.ReactNode }) {
   const pending = usePending();
   return (
-    <View style={{ flex: 1, backgroundColor: colors.bg }}>
-      <Header title="" />
-      <OfflineStrip waiting={pending.size} />
-      {children}
-    </View>
+    <Frame strip={<OfflineStrip waiting={pending.size} />}>{children}</Frame>
   );
 }
 

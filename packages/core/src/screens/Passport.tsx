@@ -2,7 +2,8 @@ import React, { useState } from 'react';
 import { Platform, Pressable, Share, View } from 'react-native';
 import { useQuery } from '@powersync/react';
 import { useApp, useCircle } from '../app/AppContext';
-import { Button, Card, Field, Label, Notice, Row, Screen, T } from '../ui/kit';
+import { Button, Card, Field, Label, Notice, Row, Screen, T, Buttons } from '../ui/kit';
+import { Top, HelpLabel } from '../ui/page';
 import { colors } from '../theme';
 import { Ev, parseJson } from '../logic/day';
 import { passportSuggestions, passportText, SECTIONS } from '../logic/passport';
@@ -46,7 +47,7 @@ export function Passport() {
   if (editing)
     return (
       <Screen>
-        <T title>Change this line</T>
+        <Top title="Change this line" help="passport" onBack={() => setEditing(null)} />
         <Field testID="passport-edit" value={editing.text} onChangeText={(v) => setEditing({ ...editing, text: v })} multiline />
         <Button testID="passport-edit-save" label="Keep this" onPress={async () => { await keep(editing); setEditing(null); }} />
         <Button variant="ghost" label="Cancel" onPress={() => setEditing(null)} />
@@ -62,8 +63,7 @@ export function Passport() {
 
   return (
     <Screen>
-      <Button variant="ghost" label="‹ Back" onPress={back} />
-      <T title>{c.ramName}'s Care Passport</T>
+      <Top title={`${c.ramName}'s Care Passport`} help="passport" />
       <T mut>Short lines for a doctor, school or new caregiver. Each one is made from your own entries, and you choose what stays.</T>
       {SECTIONS.map(([key, title]) => {
         const lines = kept.filter((l) => l.section === key);
@@ -84,17 +84,17 @@ export function Passport() {
       {kept.length ? <Button testID="passport-share" icon="📤" label="Share the passport" onPress={share} /> : null}
       {shared ? <Notice>{shared}</Notice> : null}
 
-      {suggestions.length ? <Label>New lines from your entries · {suggestions.length}</Label> : <T small mut>No new lines right now. They come as you log more about {c.ramName}.</T>}
+      {suggestions.length ? <HelpLabel help="passportNew">New lines from your entries · {suggestions.length}</HelpLabel> : <T small mut>No new lines right now. They come as you log more about {c.ramName}.</T>}
       {suggestions.map((s) => (
         <Card key={s.rule_key} testID={`suggest-${s.rule_key}`}>
           <T small bold mut>{SECTIONS.find(([k]) => k === s.section)?.[1]}</T>
           <T>{s.text}</T>
           <Sources ids={s.sources} k={s.rule_key} />
-          <Row>
-            <Button testID={`keep-${s.rule_key}`} label="Keep" style={{ flex: 1 }} onPress={() => keep(s)} />
-            <Button variant="secondary" label="Change" style={{ flex: 1 }} onPress={() => setEditing({ rule_key: s.rule_key, section: s.section, text: s.text, sources: s.sources })} />
+          <Buttons>
+            <Button testID={`keep-${s.rule_key}`} label="Keep" onPress={() => keep(s)} />
+            <Button variant="secondary" label="Change" onPress={() => setEditing({ rule_key: s.rule_key, section: s.section, text: s.text, sources: s.sources })} />
             <Button variant="ghost" label="Not right" onPress={() => keep(s, 'removed')} testID={`drop-${s.rule_key}`} />
-          </Row>
+          </Buttons>
         </Card>
       ))}
       <T small mut center>The family's own know-how. It is not medical advice.</T>

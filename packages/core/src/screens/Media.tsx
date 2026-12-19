@@ -2,7 +2,8 @@ import React, { useEffect, useState } from 'react';
 import { Image, Pressable, Text, View } from 'react-native';
 import { useQuery } from '@powersync/react';
 import { useApp, useCircle } from '../app/AppContext';
-import { Button, Card, Label, Notice, Row, Screen, T } from '../ui/kit';
+import { Button, Card, Label, Notice, Row, Screen, T, Buttons } from '../ui/kit';
+import { Top, HelpLabel } from '../ui/page';
 import { colors } from '../theme';
 import { updateMedia, uuid } from '../data/actions';
 
@@ -67,18 +68,45 @@ function Tile({ item, onPress }: { item: MediaItem; onPress: () => void }) {
   );
 }
 
+export type MediaTab = 'photo' | 'audio' | 'video' | 'other';
+const TABS: Array<[MediaTab, string, string]> = [['photo', 'Photos', '🖼️'], ['audio', 'Music', '🎵'], ['video', 'Videos', '🎬'], ['other', 'Other', '📁']];
+export const tabOf = (m: MediaItem): MediaTab => (m.kind === 'photo' || m.kind === 'audio' || m.kind === 'video' ? m.kind : 'other');
+
+/** Photos · Music · Videos · Other. Tabs with nothing in them are still shown, so the layout never moves. */
+export function MediaTabs({ tab, onTab, items }: { tab: MediaTab; onTab: (t: MediaTab) => void; items: MediaItem[] }) {
+  return (
+    <View style={{ flexDirection: 'row', gap: 4, backgroundColor: colors.lavender, padding: 4, borderRadius: 16 }}>
+      {TABS.map(([k, label, icon]) => {
+        const n = items.filter((m) => tabOf(m) === k).length;
+        const on = tab === k;
+        return (
+          <Pressable key={k} testID={`media-tab-${k}`} accessibilityRole="tab" accessibilityState={{ selected: on }} onPress={() => onTab(k)}
+            style={{ flex: 1, alignItems: 'center', paddingVertical: 8, borderRadius: 12, backgroundColor: on ? colors.card : 'transparent' }}>
+            <Text maxFontSizeMultiplier={1} style={{ fontSize: 20 }}>{icon}</Text>
+            <T small bold={on} numberOfLines={1} maxFontSizeMultiplier={1.1} style={{ color: on ? colors.pri : colors.mut, fontSize: 13 }}>{label}{n ? ` ${n}` : ''}</T>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
 /** Ram's own "My space". */
-export function MySpace({ onBack }: { onBack: () => void }) {
+export function MySpace({ onBack, startTab = 'photo' }: { onBack: () => void; startTab?: MediaTab }) {
   const c = useCircle();
   const items = useMedia(c.circleId).filter((m) => m.for_ram !== 0);
   const [open, setOpen] = useState<MediaItem | null>(null);
+  const [tab, setTab] = useState<MediaTab>(startTab);
   if (open) return <Viewer item={open} onBack={() => setOpen(null)} />;
+  const shown = items.filter((m) => tabOf(m) === tab);
+  const word = TABS.find(([k]) => k === tab)?.[1].toLowerCase() ?? 'things';
   return (
     <Screen>
       <T title>My space</T>
-      {items.length === 0 ? <T large mut>Nothing here yet. Ask your family to add photos, videos or music.</T> : null}
+      <MediaTabs tab={tab} onTab={setTab} items={items} />
+      {shown.length === 0 ? <T large mut>No {word} yet. Ask your family to add some.</T> : null}
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>
-        {items.map((m) => <Tile key={m.id} item={m} onPress={() => setOpen(m)} />)}
+        {shown.map((m) => <Tile key={m.id} item={m} onPress={() => setOpen(m)} />)}
       </View>
       <Button big variant="secondary" label="Back" onPress={onBack} testID="space-back" />
     </Screen>
@@ -110,26 +138,34 @@ export function ManageMedia() {
   };
   return (
     <Screen>
-      <Button variant="ghost" label="‹ Back" onPress={back} />
-      <T title>{c.ramName}'s space</T>
+      <Top title={`${c.ramName}'s space`} help="media" />
       <T mut>Photos, videos and music for {c.ramName}. They are kept on his phone, so they open with no internet.</T>
       {services.media ? (
-        <Row>
-          <Button testID="add-photo" variant="secondary" label="Photo" icon="🖼️" style={{ flex: 1 }} busy={busy === 'photo'} onPress={() => add('photo')} />
-          <Button testID="add-video" variant="secondary" label="Video" icon="🎬" style={{ flex: 1 }} busy={busy === 'video'} onPress={() => add('video')} />
-          <Button testID="add-audio" variant="secondary" label="Music" icon="🎵" style={{ flex: 1 }} busy={busy === 'audio'} onPress={() => add('audio')} />
-        </Row>
+        <Buttons>
+          <Button testID="add-photo" variant="secondary" label="Photo" icon="🖼️" busy={busy === 'photo'} onPress={() => add('photo')} />
+          <Button testID="add-video" variant="secondary" label="Video" icon="🎬" busy={busy === 'video'} onPress={() => add('video')} />
+          <Button testID="add-audio" variant="secondary" label="Music" icon="🎵" busy={busy === 'audio'} onPress={() => add('audio')} />
+        </Buttons>
       ) : <Notice>Adding files is not available on this device.</Notice>}
       {msg ? <Notice tone={msg.tone}>{msg.text}</Notice> : null}
-      <Label>{items.length} item{items.length === 1 ? '' : 's'}</Label>
-      {items.map((m) => (
-        <Card key={m.id} testID={`media-${m.title}`}>
-          <Row>
-            <Pressable style={{ flex: 1 }} onPress={() => setOpen(m)}><T>{ICON[m.kind ?? 'photo']} {m.title || m.kind}</T><T small mut>{Math.max(1, Math.round((m.bytes ?? 0) / 1048576))} MB</T></Pressable>
-            <Pressable onPress={() => { if (db) updateMedia(db, m.id, { removed: 1 }); }} testID={`remove-${m.title}`} style={{ padding: 8 }}><T bold style={{ color: colors.sos }}>Remove</T></Pressable>
-          </Row>
-        </Card>
-      ))}
+      <HelpLabel help="media">{items.length} item{items.length === 1 ? '' : 's'}</HelpLabel>
+      {TABS.map(([k, label, icon]) => {
+        const group = items.filter((m) => tabOf(m) === k);
+        if (!group.length) return null;
+        return (
+          <View key={k} style={{ gap: 8 }} testID={`media-group-${k}`}>
+            <T bold>{icon} {label} · {group.length}</T>
+            {group.map((m) => (
+              <Card key={m.id} testID={`media-${m.title}`}>
+                <Row>
+                  <Pressable style={{ flex: 1 }} onPress={() => setOpen(m)}><T>{m.title || m.kind}</T><T small mut>{(m.bytes ?? 0) < 1048576 ? `${Math.max(1, Math.round((m.bytes ?? 0) / 1024))} KB` : `${((m.bytes ?? 0) / 1048576).toFixed(1)} MB`}</T></Pressable>
+                  <Pressable onPress={() => { if (db) updateMedia(db, m.id, { removed: 1 }); }} testID={`remove-${m.title}`} style={{ padding: 8 }}><T bold style={{ color: colors.sos }}>Remove</T></Pressable>
+                </Row>
+              </Card>
+            ))}
+          </View>
+        );
+      })}
     </Screen>
   );
 }

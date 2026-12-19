@@ -134,7 +134,7 @@ export function clock(iso: string | null | undefined) {
 /** One thing noted today: what someone said (in their own words) and what it was sorted into. */
 export interface NoteBlock { id: string; at: string; by: string | null; words: string | null; items: Ev[] }
 
-const NOTE_KINDS = new Set(['log', 'note', 'hard_moment', 'ram_says', 'routine_done', 'sos_open', 'sos_close', 'ram_help', 'shift_summary', 'session', 'fence_exit', 'reward_given', 'calm_open']);
+const NOTE_KINDS = new Set(['ram_doing', 'log', 'note', 'hard_moment', 'ram_says', 'routine_done', 'sos_open', 'sos_close', 'ram_help', 'shift_summary', 'session', 'fence_exit', 'reward_given', 'calm_open']);
 
 /**
  * Today's notes for the home screen, newest first. A Talk save stores the person's words (a "said"

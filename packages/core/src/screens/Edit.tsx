@@ -3,21 +3,17 @@ import { Pressable, Switch, View } from 'react-native';
 import { useQuery } from '@powersync/react';
 import { useApp, useCircle } from '../app/AppContext';
 import { Button, Card, Chip, Chips, Field, Label, Notice, Row, Screen, T } from '../ui/kit';
-import { colors } from '../theme';
+import { Top as PageTop, HelpLabel } from '../ui/page';
+import type { HelpKey } from '../logic/helpText';
+import { colors, WEB_SWITCH } from '../theme';
 import { parseJson } from '../logic/day';
 import { ACTIVITY_WORDS, iconFor, IconKey, ICONS } from '../logic/icons';
 import { CalmStep, findTime, hm, parseRoutine } from '../logic/parser';
 import { addEvent, removeReward, removeRoutineItem, replaceRoutine, saveCalmPlan, saveRamProfile, saveReward, saveRoutineItem, setChimes } from '../data/actions';
 import { useCircleData } from './ParentHome';
 
-function Top({ title }: { title: string }) {
-  const { back } = useApp();
-  return (
-    <>
-      <Row><Button variant="ghost" label="‹ Back" onPress={back} /></Row>
-      <T title>{title}</T>
-    </>
-  );
+function Top({ title, help, onBack }: { title: string; help?: HelpKey; onBack?: () => void }) {
+  return <PageTop title={title} help={help} onBack={onBack} />;
 }
 
 export function EditProfile() {
@@ -34,10 +30,10 @@ export function EditProfile() {
     setLoaded(true);
   }, [q.isLoading, p, loaded]);
   const set = (k: keyof typeof f) => (v: string) => setF({ ...f, [k]: v });
-  if (!loaded) return <Screen><Top title={`About ${c.ramName}`} /><T mut>Loading…</T></Screen>;
+  if (!loaded) return <Screen><Top title={`About ${c.ramName}`} help="profile" /><T mut>Loading…</T></Screen>;
   return (
     <Screen>
-      <Top title={`About ${c.ramName}`} />
+      <Top title={`About ${c.ramName}`} help="profile" />
       <Field label="Name" value={f.name} onChangeText={set('name')} />
       <Field label="Age" value={f.age} onChangeText={set('age')} keyboardType="number-pad" />
       <Field label="Loves" value={f.loves} onChangeText={set('loves')} />
@@ -45,7 +41,7 @@ export function EditProfile() {
       <Field label="What's hard" value={f.hard} onChangeText={set('hard')} multiline />
       <Field label="What helps" value={f.helps} onChangeText={set('helps')} multiline />
       <Row><View style={{ flex: 1 }}><T>Gentle chimes on {f.name || c.ramName}'s phone</T><T small mut>A soft sound at each time in his usual day.</T></View>
-        <Switch testID="chimes" value={(p?.chimes ?? 1) === 1} onValueChange={(v) => { if (db && c.circleId) setChimes(db, c.circleId, v); }} /></Row>
+        <Switch trackColor={{ true: colors.pri, false: colors.line }} thumbColor="#FFFFFF" {...WEB_SWITCH} testID="chimes" value={(p?.chimes ?? 1) === 1} onValueChange={(v) => { if (db && c.circleId) setChimes(db, c.circleId, v); }} /></Row>
       <Button label="Save" onPress={async () => {
         if (!db || !c.circleId) return;
         await saveRamProfile(db, c.circleId, { name: f.name.trim() || 'Ram', age: f.age ? Number(f.age) : null, loves: f.loves, about: f.about, hard: f.hard, helps: f.helps });
@@ -68,7 +64,7 @@ export function EditRoutine() {
   if (editing)
     return (
       <Screen>
-        <Top title={editing.id ? 'Change activity' : 'Add activity'} />
+        <Top title={editing.id ? 'Change activity' : 'Add activity'} help="routine" onBack={() => setEditing(null)} />
         <Field label="Time (like 7:30 or 6 pm)" value={editing.time} onChangeText={(t) => setEditing({ ...editing, time: t })} />
         <Field label="Activity" value={editing.label} onChangeText={(t) => setEditing({ ...editing, label: t })} />
         <Label>Picture</Label>
@@ -80,7 +76,7 @@ export function EditRoutine() {
             </Pressable>
           ))}
         </View>
-        <Row><T style={{ flex: 1 }}>Earns a star</T><Switch value={editing.star} onValueChange={(v) => setEditing({ ...editing, star: v })} /></Row>
+        <Row><T style={{ flex: 1 }}>Earns a star</T><Switch trackColor={{ true: colors.pri, false: colors.line }} thumbColor="#FFFFFF" {...WEB_SWITCH} value={editing.star} onValueChange={(v) => setEditing({ ...editing, star: v })} /></Row>
         {error ? <Notice tone="warn">{error}</Notice> : null}
         <Button label="Save" onPress={async () => {
           const t = findTime(editing.time, true);
@@ -96,7 +92,7 @@ export function EditRoutine() {
 
   return (
     <Screen>
-      <Top title={`${c.ramName}'s usual day`} />
+      <Top title={`${c.ramName}'s usual day`} help="routine" />
       {d.routine.map((i) => (
         <Card key={i.id} onPress={() => setEditing({ id: i.id, time: i.time_hm ?? '', label: i.label ?? '', icon: i.icon ?? 'star', star: (i.earns_star ?? 1) === 1 })}>
           <Row><T mut style={{ width: 60 }}>{i.time_hm}</T><T>{iconFor(i.icon)}</T><T style={{ flex: 1 }}>{i.label}</T>{i.earns_star ? <T style={{ color: colors.star }}>★</T> : null}</Row>
@@ -104,7 +100,7 @@ export function EditRoutine() {
       ))}
       <Button label="Add activity" variant="secondary" onPress={() => setEditing({ time: '', label: '', icon: 'star', star: true })} />
       <Card>
-        <Label>Or say the whole day again</Label>
+        <HelpLabel help="routine">Or say the whole day again</HelpLabel>
         <Field value={said} onChangeText={setSaid} multiline placeholder="Up 6:30, brush 7, breakfast 8, car to centre 9, bed 10" />
         <Button label="Replace the day" variant="secondary" disabled={!said.trim()} onPress={async () => {
           const items = parseRoutine(said);
@@ -147,13 +143,13 @@ export function EditCalmPlan() {
   const setStep = (i: number, k: keyof CalmStep, v: string) => setSteps(steps.map((s, j) => (j === i ? { ...s, [k]: v } : s)));
 
   // Show the form only once the saved plan is in it, so nothing typed is replaced by the load.
-  if (!loaded) return <Screen><Top title={`${c.ramName}'s calm plan`} /><T mut>Loading…</T></Screen>;
+  if (!loaded) return <Screen><Top title={`${c.ramName}'s calm plan`} help="calmPlan" /><T mut>Loading…</T></Screen>;
   return (
     <Screen>
-      <Top title={`${c.ramName}'s calm plan`} />
+      <Top title={`${c.ramName}'s calm plan`} help="calmPlan" />
       <T mut>Your family's own know-how, in your words. It opens exactly as you write it, on every phone, with no internet. It is not medical advice.</T>
       <Field testID="plan-early" label="Early signs" value={early} onChangeText={setEarly} placeholder="Covers his ears, paces, repeats words" />
-      <Label>What helps, in order</Label>
+      <HelpLabel help="calmSteps">What helps, in order</HelpLabel>
       {steps.map((s, i) => (
         <Card key={i}>
           <Row><T bold style={{ flex: 1 }}>Step {i + 1}</T>
@@ -185,7 +181,7 @@ export function EditReward() {
   if (editing)
     return (
       <Screen>
-        <Top title={editing.id ? 'Change reward' : 'New reward'} />
+        <Top title={editing.id ? 'Change reward' : 'New reward'} help="rewards" onBack={() => setEditing(null)} />
         <T mut>Pick it together with {c.ramName}, from things he truly loves.</T>
         <Field testID="reward-name" label="Reward" value={editing.name} onChangeText={(v) => setEditing({ ...editing, name: v })} placeholder="A bag of chips" />
         <Field testID="reward-stars" label="Stars needed" value={editing.stars} onChangeText={(v) => setEditing({ ...editing, stars: v })} keyboardType="number-pad" />
@@ -204,7 +200,7 @@ export function EditReward() {
     );
   return (
     <Screen>
-      <Top title="Rewards" />
+      <Top title="Rewards" help="rewards" />
       <T mut>{c.ramName} sees how many stars he has for each reward. Stars are never taken away.</T>
       {d.rewards.map((r) => (
         <Card key={r.id} onPress={() => setEditing({ id: r.id, name: r.name, stars: String(r.stars), daily: r.daily ?? 1 })} testID={`reward-${r.name}`}>
@@ -245,7 +241,7 @@ export function PlanConflict() {
   if (!conflict || !current)
     return (
       <Screen>
-        <Top title="Calm plan" />
+        <Top title="Calm plan" help="calmPlan" />
         <Notice>{conflicts.isLoading ? 'Loading…' : 'Nothing to pick. The calm plan is the same on every phone.'}</Notice>
         <Button variant="secondary" label="Back" onPress={back} />
       </Screen>
@@ -260,7 +256,7 @@ export function PlanConflict() {
   };
   return (
     <Screen>
-      <Top title="Two versions of the calm plan" />
+      <Top title="Two versions of the calm plan" help="calmPlan" />
       <T mut>The calm plan was changed on two phones while one had no internet. Every phone is using the first one below. Pick the one to keep. You can change it again after.</T>
       <Card testID="plan-current">
         <Label>In use now · saved by {savedBy}</Label>

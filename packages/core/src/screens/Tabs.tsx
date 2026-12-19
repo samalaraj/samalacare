@@ -1,9 +1,10 @@
 import React, { useEffect, useState } from 'react';
-import { Linking, Pressable, Switch, View } from 'react-native';
+import { Linking, Pressable, Switch, useWindowDimensions, View } from 'react-native';
 import { useQuery, useStatus } from '@powersync/react';
 import { useApp, useCircle, usePending } from '../app/AppContext';
-import { Button, Card, Chip, Chips, Divider, Field, Gap, Label, Notice, Row, Screen, T } from '../ui/kit';
-import { colors } from '../theme';
+import { Button, Card, Chip, Chips, Divider, Field, Gap, Label, Notice, Row, Screen, T, Buttons } from '../ui/kit';
+import { Top, HelpLabel } from '../ui/page';
+import { colors, WEB_SWITCH } from '../theme';
 import { ago, clock, Ev, parseJson, starsToday, starsTotal, todaysRoutine } from '../logic/day';
 import { iconFor } from '../logic/icons';
 import { findTime, hm, minutesOf, showTime, CalmStep } from '../logic/parser';
@@ -13,6 +14,8 @@ import { ApiError } from '../data/api';
 import { describe, useCircleData, WeekCard } from './ParentHome';
 import { aiTimings } from '../logic/interpret';
 import { Replies, SessionCard } from './Session';
+import { Info } from '../ui/page';
+import type { HelpKey } from '../logic/helpText';
 
 // ---------- Ram tab ----------
 
@@ -20,75 +23,79 @@ export function RamTab() {
   const { go } = useApp();
   const c = useCircle();
   const d = useCircleData(c.circleId);
+  const { width } = useWindowDimensions();
   const profile = useQuery<{ name: string; age: number | null; loves: string | null; about: string | null; hard: string | null; helps: string | null }>('SELECT * FROM ram_profile WHERE circle_id = ?', [c.circleId ?? '']);
   const plan = useQuery<{ steps: string; avoid: string | null; version: number | null }>('SELECT steps, avoid, version FROM calm_plan WHERE circle_id = ?', [c.circleId ?? '']);
+  const places = useQuery<{ n: number }>('SELECT count(*) AS n FROM place WHERE circle_id = ?', [c.circleId ?? '']);
+  const media = useQuery<{ n: number }>('SELECT count(*) AS n FROM media WHERE circle_id = ?', [c.circleId ?? '']);
   const p = profile.data[0];
   const steps = parseJson<CalmStep[]>(plan.data[0]?.steps, []);
   const routine = todaysRoutine(d.routine);
   const sessionCount = d.events.filter((e) => e.kind === 'session').length;
+  const ram = c.ramName;
+  const n = (x: number, one: string, many: string) => `${x} ${x === 1 ? one : many}`;
+  const cols = width >= 900 ? 4 : width >= 560 ? 3 : 2;
+  const [hovered, setHovered] = useState<string | null>(null);
+
+  const tiles: Array<{ key: string; icon: string; label: string; sub: string; help: HelpKey; route: string; tint: string }> = [
+    { key: 'profile', icon: '🙂', label: 'Profile', sub: p?.age ? `${p.age} years` : 'Name, likes, needs', help: 'profile', route: 'editProfile', tint: colors.tint },
+    { key: 'timeline', icon: '🕒', label: 'Timeline', sub: 'Everything logged', help: 'timeline', route: 'timeline', tint: colors.lavender },
+    { key: 'routine', icon: '☀️', label: 'Usual day', sub: n(routine.length, 'activity', 'activities'), help: 'routine', route: 'editRoutine', tint: colors.mint },
+    { key: 'plan', icon: '🌿', label: 'Calm plan', sub: steps.length ? n(steps.length, 'step', 'steps') : 'Not set yet', help: 'calmPlan', route: 'editCalmPlan', tint: colors.mint },
+    { key: 'passport', icon: '📘', label: 'Care Passport', sub: 'For doctors, school', help: 'passport', route: 'passport', tint: colors.tint },
+    { key: 'places', icon: '📍', label: 'Safe places', sub: places.data[0]?.n ? n(places.data[0].n, 'place', 'places') : 'Add home, school', help: 'places', route: 'places', tint: colors.rose },
+    { key: 'media', icon: '🖼️', label: 'Photos & music', sub: media.data[0]?.n ? n(media.data[0].n, 'item', 'items') : `${ram}'s space`, help: 'media', route: 'media', tint: colors.lavender },
+    { key: 'sessions', icon: '🧩', label: 'Sessions', sub: sessionCount ? `${sessionCount} this week` : 'Therapy, classes', help: 'sessions', route: 'sessions', tint: colors.mint },
+    { key: 'help-card', icon: '🪪', label: 'Help card', sub: 'For strangers', help: 'helpCard', route: 'helpCard', tint: colors.tint },
+    { key: 'rewards', icon: '🎁', label: 'Rewards', sub: `${starsTotal(d.events)} stars this week`, help: 'rewards', route: 'editReward', tint: colors.rose },
+  ];
 
   return (
     <Screen>
-      <Card>
-        <Row>
-          <View style={{ flex: 1 }}>
-            <T title>{p?.name ?? c.ramName}{p?.age ? `, ${p.age}` : ''}</T>
-            {p?.loves ? <T>Loves {p.loves}</T> : null}
+      <View style={{ backgroundColor: colors.pri, borderRadius: 22, padding: 18, flexDirection: 'row', alignItems: 'center', gap: 14 }}>
+        <View style={{ width: 60, height: 60, borderRadius: 30, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center' }}>
+          <T bold style={{ color: colors.pri, fontSize: 26, lineHeight: 30 }}>{(p?.name ?? ram).slice(0, 1).toUpperCase()}</T>
+        </View>
+        <View style={{ flex: 1 }}>
+          <T bold numberOfLines={1} style={{ color: '#fff', fontSize: 22, lineHeight: 28 }}>{p?.name ?? ram}{p?.age ? `, ${p.age}` : ''}</T>
+          {p?.loves ? <T small numberOfLines={2} style={{ color: '#E3E7F7' }}>Loves {p.loves}</T> : null}
+        </View>
+        <View style={{ alignItems: 'center' }}>
+          <T bold style={{ color: '#EFDBA5', fontSize: 22 }}>★ {starsToday(d.events)}</T>
+          <T small style={{ color: '#E3E7F7', fontSize: 12 }}>today</T>
+        </View>
+      </View>
+
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginHorizontal: -6 }}>
+        {tiles.map((t) => (
+          <View key={t.key} style={{ width: `${100 / cols}%`, padding: 6, zIndex: hovered === t.key ? 20 : 0 }}>
+            <Pressable
+              testID={`open-${t.key}`}
+              accessibilityRole="button"
+              accessibilityLabel={t.label}
+              onPress={() => go(t.route)}
+              style={({ pressed }) => ({
+                backgroundColor: colors.card, borderRadius: 18, borderWidth: 1, borderColor: pressed ? colors.pri : colors.line,
+                padding: 14, minHeight: 132, gap: 8, opacity: pressed ? 0.9 : 1,
+                shadowColor: '#0B2A55', shadowOpacity: 0.06, shadowRadius: 8, shadowOffset: { width: 0, height: 2 }, elevation: 1,
+              })}
+            >
+              <View style={{ flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between' }}>
+                <View style={{ width: 52, height: 52, borderRadius: 16, backgroundColor: t.tint, alignItems: 'center', justifyContent: 'center' }}>
+                  <T maxFontSizeMultiplier={1} style={{ fontSize: 28, lineHeight: 34 }}>{t.icon}</T>
+                </View>
+                <Info k={t.help} ram={ram} testID={`info-tile-${t.key}`} onHover={(on) => setHovered(on ? t.key : null)} />
+              </View>
+              <View>
+                <T bold numberOfLines={2} maxFontSizeMultiplier={1.15} style={{ fontSize: 16, lineHeight: 21 }}>{t.label}</T>
+                <T small mut numberOfLines={1} maxFontSizeMultiplier={1.1} style={{ fontSize: 13, lineHeight: 18 }}>{t.sub}</T>
+              </View>
+            </Pressable>
           </View>
-          <T bold style={{ color: colors.star, fontSize: 20 }}>★ {starsToday(d.events)}</T>
-        </Row>
-        {p?.about ? <T small mut numberOfLines={3}>{p.about}</T> : null}
-        <Button variant="ghost" label="Edit profile" onPress={() => go('editProfile')} />
-      </Card>
-
-      <Card onPress={() => go('timeline')} testID="open-timeline">
-        <Row><View style={{ flex: 1 }}><T bold>Timeline</T><T small mut>Everything logged, newest first</T></View><T bold style={{ color: colors.pri }}>Open</T></Row>
-      </Card>
-
-      <Card>
-        <Label>Usual day</Label>
-        {routine.map((i) => (
-          <Row key={i.id}><T mut style={{ width: 78 }}>{showTime(minutesOf(i.time_hm))}</T><T>{iconFor(i.icon)}</T><T style={{ flex: 1 }}>{i.label}</T>{i.earns_star ? <T style={{ color: colors.star }}>★</T> : null}</Row>
         ))}
-        <Button variant="ghost" label="Change the usual day" onPress={() => go('editRoutine')} testID="edit-routine" />
-      </Card>
+      </View>
 
-      <Card>
-        <Label>Calm plan (for SOS)</Label>
-        {steps.map((s, i) => <T key={i}>{i + 1}. {s.title}</T>)}
-        {plan.data[0]?.avoid ? <T small mut>Avoid: {plan.data[0].avoid}</T> : null}
-        <T small mut>On every phone in the circle. Works with no internet. Version {plan.data[0]?.version ?? 1}.</T>
-        <Button variant="ghost" label="Change the calm plan" onPress={() => go('editCalmPlan')} testID="edit-plan" />
-      </Card>
-
-      <WeekCard events={d.events} ram={c.ramName} always />
-
-      <Card onPress={() => go('passport')} testID="open-passport">
-        <Row><View style={{ flex: 1 }}><T bold>Care Passport</T><T small mut>Short lines for a doctor, school or new caregiver, from your own entries</T></View><T bold style={{ color: colors.pri }}>Open</T></Row>
-      </Card>
-
-      <Card onPress={() => go('places')} testID="open-places">
-        <Row><View style={{ flex: 1 }}><T bold>Where is {c.ramName}</T><T small mut>Safe places, and a text if his phone leaves one</T></View><T bold style={{ color: colors.pri }}>Open</T></Row>
-      </Card>
-
-      <Card onPress={() => go('media')} testID="open-media">
-        <Row><View style={{ flex: 1 }}><T bold>{c.ramName}'s space</T><T small mut>Photos, videos and music on his phone, even offline</T></View><T bold style={{ color: colors.pri }}>Open</T></Row>
-      </Card>
-
-      <Card onPress={() => go('sessions')} testID="open-sessions">
-        <Row><View style={{ flex: 1 }}><T bold>Therapy and class sessions</T><T small mut>{sessionCount ? `${sessionCount} in the last week` : 'Add one after each session, or invite the therapist'}</T></View><T bold style={{ color: colors.pri }}>Open</T></Row>
-      </Card>
-
-      <Card onPress={() => go('helpCard')} testID="open-help-card">
-        <Row><View style={{ flex: 1 }}><T bold>Help card for strangers</T><T small mut>Lock screen of {c.ramName}'s phone, and a QR code for his bag</T></View><T bold style={{ color: colors.pri }}>Open</T></Row>
-      </Card>
-
-      <Card>
-        <Label>Stars and rewards</Label>
-        {d.rewards.length ? d.rewards.map((r) => <T key={r.id}>🎁 {r.stars} stars {(r.daily ?? 1) === 1 ? 'in a day' : 'in a week'} = {r.name}</T>) : <T>No reward yet</T>}
-        <T small mut>{starsTotal(d.events)} stars this week. Stars are never taken away.</T>
-        <Button testID="edit-rewards" variant="ghost" label="Change the rewards" onPress={() => go('editReward')} />
-      </Card>
+      <WeekCard events={d.events} ram={ram} always />
     </Screen>
   );
 }
@@ -101,8 +108,7 @@ export function Timeline() {
   let lastDay = '';
   return (
     <Screen>
-      <Row><Button variant="ghost" label="‹ Back" onPress={back} /></Row>
-      <T title>{c.ramName}'s timeline</T>
+      <Top title={`${c.ramName}'s timeline`} help="timeline" />
       {events.data.length === 0 ? <T mut>Nothing yet. Tap Talk on the home screen to start.</T> : null}
       {events.data.map((e) => {
         const day = e.at ? new Date(e.at).toDateString() : '';
@@ -134,7 +140,7 @@ export function CircleTab() {
   const isOwner = c.role === 'owner';
   return (
     <Screen>
-      <T title>{c.ramName}'s care circle</T>
+      <HelpLabel help="circle">People in {c.ramName}'s circle</HelpLabel>
       <T mut>Each person has their own sign-in and sees only what they need.</T>
       {d.members.map((m) => (
         <Card key={m.id} testID={`member-${m.display_name}`}>
@@ -151,7 +157,7 @@ export function CircleTab() {
             </View>
             {m.role !== 'ram' && (isOwner || m.person_id === c.actor?.personId) ? (
               <View style={{ alignItems: 'center' }}>
-                <Switch value={m.alerts_on === 1} onValueChange={(v) => { if (db) updateMembership(db, m.id, { alerts_on: v ? 1 : 0 }); }} />
+                <Switch trackColor={{ true: colors.pri, false: colors.line }} thumbColor="#FFFFFF" {...WEB_SWITCH} value={m.alerts_on === 1} onValueChange={(v) => { if (db) updateMembership(db, m.id, { alerts_on: v ? 1 : 0 }); }} />
                 <T small mut>SOS alerts</T>
               </View>
             ) : null}
@@ -196,8 +202,7 @@ export function AddFamily() {
   };
   return (
     <Screen>
-      <Row><Button variant="ghost" label="‹ Back" onPress={back} /></Row>
-      <T title>Add someone to {c.ramName}'s circle</T>
+      <Top title={`Add someone to ${c.ramName}'s circle`} help="addFamily" />
       {saved ? (
         <>
           <Card tint={colors.okTint}><T style={{ color: colors.ok }}>{role === 'family'
@@ -258,8 +263,7 @@ export function RamPhone() {
   };
   return (
     <Screen>
-      <Row><Button variant="ghost" label="‹ Back" onPress={back} /></Row>
-      <T title>Set up {c.ramName}'s phone</T>
+      <Top title={`Set up ${c.ramName}'s phone`} help="ramPhone" />
       <T>1. Install SamalaCare on {c.ramName}'s phone.</T>
       <T>2. Open it and tap "Link this device with a code".</T>
       <T>3. Type the code below. It works for 15 minutes.</T>
@@ -285,18 +289,17 @@ export function RamConsent() {
   };
   return (
     <Screen>
-      <Row><Button variant="ghost" label="‹ Back" onPress={back} /></Row>
-      <T title>Ask {c.ramName}, with pictures</T>
+      <Top title={`Ask ${c.ramName}, with pictures`} help="ramConsent" />
       <T mut>Sit with {c.ramName} and show him this screen. Read it to him slowly.</T>
       <Card style={{ alignItems: 'center', padding: 20 }}>
         <T style={{ fontSize: 48 }}>👨‍👩‍👦 📱 ⭐</T>
         <T large center>Your family writes about your day here. It helps everyone help you. Is that okay?</T>
       </Card>
       {done ? <Card tint={colors.okTint}><T>Saved: {done}. Thank you.</T></Card> : (
-        <Row>
-          <Button big label="👍 Yes" style={{ flex: 1 }} onPress={() => answer('yes', 'Yes')} />
-          <Button big variant="secondary" label="👎 No" style={{ flex: 1 }} onPress={() => answer('no', 'No')} />
-        </Row>
+        <Buttons>
+          <Button big label="👍 Yes" onPress={() => answer('yes', 'Yes')} />
+          <Button big variant="secondary" label="👎 No" onPress={() => answer('no', 'No')} />
+        </Buttons>
       )}
       {!done ? <Button variant="ghost" label="Not now" onPress={() => answer('later', 'Later')} /> : <Button label="Done" onPress={back} />}
     </Screen>
@@ -313,9 +316,8 @@ export function MoreTab() {
   const methods = session?.person.sign_in_methods ?? [];
   return (
     <Screen>
-      <T title>More</T>
       <Card>
-        <Label>Your sign-in</Label>
+        <HelpLabel help="signIn">Your sign-in</HelpLabel>
         <T bold>{c.myName}</T>
         {methods.filter((m) => !m.is_backup).map((m) => <T key={m.masked}>{m.kind === 'mobile' ? 'Mobile' : 'Email'}: {m.masked}</T>)}
         <T>Backup email: {c.me?.backup_email ?? session?.person.backup_email ?? 'not added'}</T>
@@ -328,14 +330,14 @@ export function MoreTab() {
       </Card>
 
       <Card>
-        <Label>Voice</Label>
-        <Row><T style={{ flex: 1 }}>Read questions aloud</T><Switch value={settings.readAloud} onValueChange={(v) => setSetting('readAloud', v)} /></Row>
+        <HelpLabel help="voice">Voice</HelpLabel>
+        <Row><T style={{ flex: 1 }}>Read questions aloud</T><Switch trackColor={{ true: colors.pri, false: colors.line }} thumbColor="#FFFFFF" {...WEB_SWITCH} value={settings.readAloud} onValueChange={(v) => setSetting('readAloud', v)} /></Row>
       </Card>
 
       {services.lockScreen ? (
         <Card>
-          <Label>Lock screen</Label>
-          <Row><T style={{ flex: 1 }}>SOS card on my lock screen</T><Switch testID="sos-on-lock" value={settings.sosOnLock} onValueChange={(v) => setSetting('sosOnLock', v)} /></Row>
+          <HelpLabel help="lockScreen">Lock screen</HelpLabel>
+          <Row><T style={{ flex: 1 }}>SOS card on my lock screen</T><Switch trackColor={{ true: colors.pri, false: colors.line }} thumbColor="#FFFFFF" {...WEB_SWITCH} testID="sos-on-lock" value={settings.sosOnLock} onValueChange={(v) => setSetting('sosOnLock', v)} /></Row>
           <T small mut>A quiet card stays on your lock screen. Tap it to open {c.ramName}'s calm plan straight away, even with no internet.</T>
         </Card>
       ) : null}
@@ -345,7 +347,7 @@ export function MoreTab() {
       <PhoneCheck />
 
       <Card>
-        <Label>Sync</Label>
+        <HelpLabel help="sync">Sync</HelpLabel>
         <T>{status.connected ? 'Online' : 'Offline'} · last synced {status.lastSyncedAt ? ago(status.lastSyncedAt.toISOString()) : 'not yet'}</T>
         <T testID="sync-outbox" bold style={{ color: pending.size ? colors.waiting : colors.ok }}>
           {!pending.checked ? 'Checking what is waiting to send…' : pending.size ? `${pending.size} change${pending.size === 1 ? '' : 's'} on this phone waiting to send` : 'Everything from this phone has been sent'}
@@ -357,7 +359,7 @@ export function MoreTab() {
       <PrivacyCard serverUrl={serverUrl} />
 
       <Card>
-        <Label>About</Label>
+        <HelpLabel help="appAbout">About</HelpLabel>
         <T small>SamalaCare holds your family's own know-how about {c.ramName}. It gives no medical advice and is not a medical service.</T>
         <T small>For a copy of your data, or to delete it, email the SamalaCare support team.</T>
       </Card>
@@ -386,7 +388,7 @@ function AiCard() {
   };
   return (
     <Card>
-      <Label>{services.platform === 'web' ? 'Small AI in this browser' : 'Small AI on this phone'}</Label>
+      <HelpLabel help="smallAi">{services.platform === 'web' ? 'Small AI in this browser' : 'Small AI on this phone'}</HelpLabel>
       {state === 'unsupported' ? <T small>{reason ?? 'This device is not strong enough for the small AI. Talk still works: it is sorted by the built-in reader.'}</T> : null}
       {state === 'missing' ? (
         services.platform === 'web'
@@ -394,7 +396,7 @@ function AiCard() {
           : <><T small>Download once, over Wi-Fi ({ai.downloadLabel ?? 'about 550 MB'}). Then it works with no internet.</T><Button testID="ai-download" label="Download on Wi-Fi" variant="secondary" onPress={download} /></>
       ) : null}
       {state === 'downloading' ? <T small>Downloading… {Math.round(progress * 100)}%</T> : null}
-      {state === 'ready' ? <Row><T style={{ flex: 1 }}>Use the small AI for talk</T><Switch value={settings.aiEnabled} onValueChange={(v) => setSetting('aiEnabled', v)} /></Row> : null}
+      {state === 'ready' ? <Row><T style={{ flex: 1 }}>Use the small AI for talk</T><Switch trackColor={{ true: colors.pri, false: colors.line }} thumbColor="#FFFFFF" {...WEB_SWITCH} value={settings.aiEnabled} onValueChange={(v) => setSetting('aiEnabled', v)} /></Row> : null}
       {reason && state !== 'unsupported' ? <T small style={{ color: colors.sos }}>{reason}</T> : null}
       <Divider />
       <T small mut>SOS and the calm plan never use AI.</T>
@@ -426,8 +428,7 @@ export function ChangePin() {
   };
   return (
     <Screen>
-      <Row><Button variant="ghost" label="‹ Back" onPress={back} /></Row>
-      <T title>{session?.person.has_pin ? 'Change my PIN' : 'Make a PIN'}</T>
+      <Top title={session?.person.has_pin ? 'Change my PIN' : 'Make a PIN'} help="pin" />
       {done ? (
         <>
           <Card tint={colors.okTint}><T style={{ color: colors.ok }}>Your PIN is saved. Next time, log in with your number and this PIN.</T></Card>
@@ -452,8 +453,7 @@ export function Sessions() {
   const sessions = useQuery<Ev>("SELECT * FROM event WHERE circle_id = ? AND kind = 'session' ORDER BY at DESC LIMIT 30", [c.circleId ?? '']);
   return (
     <Screen>
-      <Row><Button variant="ghost" label="‹ Back" onPress={back} /></Row>
-      <T title>{c.ramName}'s sessions</T>
+      <Top title={`${c.ramName}'s sessions`} help="sessions" />
       <Button testID="add-session" icon="📝" label="Add a session" onPress={() => go('session')} />
       {sessions.data.length === 0 ? <T mut>No sessions yet. Therapists you add in Care circle can add their own.</T> : null}
       {sessions.data.map((e) => (
@@ -503,12 +503,12 @@ function PhoneCheck() {
   };
   return (
     <Card testID="phone-check">
-      <Label>This phone</Label>
+      <HelpLabel help="thisPhone">This phone</HelpLabel>
       <T bold>{tier}</T>
       <T small>{tierText[tier]}</T>
       <T small mut>{facts.model} · {facts.osVersion} · {facts.ramGb ? `${facts.ramGb.toFixed(1)} GB memory` : ''}{facts.freeGb ? ` · ${facts.freeGb.toFixed(1)} GB free` : ''}</T>
       <Row><T small style={{ flex: 1 }}>Help set the minimum phone: send this phone's model, memory and how long the small AI takes (nothing about Ram)</T>
-        <Switch testID="phone-report" value={settings.shareDevice} onValueChange={(v) => { setSetting('shareDevice', v); if (v) report(); }} /></Row>
+        <Switch trackColor={{ true: colors.pri, false: colors.line }} thumbColor="#FFFFFF" {...WEB_SWITCH} testID="phone-report" value={settings.shareDevice} onValueChange={(v) => { setSetting('shareDevice', v); if (v) report(); }} /></Row>
       {sent ? <T small mut>{sent}</T> : null}
     </Card>
   );
@@ -524,7 +524,7 @@ function PrivacyCard({ serverUrl }: { serverUrl: string }) {
   }, [serverUrl]);
   return (
     <Card testID="privacy">
-      <Label>Privacy and your data</Label>
+      <HelpLabel help="privacy">Privacy and your data</HelpLabel>
       <T small>Only your care circle sees your family's information, each person only their part. The small AI runs on this phone. Location history is deleted after 30 days.</T>
       {email ? <T small>To get a copy of your family's information, or to have it deleted, write to <T small bold>{email}</T>.</T> : null}
       <Button variant="secondary" label="Read the privacy page" onPress={() => Linking.openURL(`${serverUrl.replace(/\/+$/, '')}/privacy`)} />

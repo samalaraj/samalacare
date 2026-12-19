@@ -2,8 +2,9 @@ import React, { useEffect, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { useQuery } from '@powersync/react';
 import { useApp, useCircle, usePending } from '../app/AppContext';
-import { Button, Card, Field, Gap, Label, Notice, Row, Screen, T } from '../ui/kit';
+import { Button, Card, Field, Gap, Label, Notice, Row, Screen, T, Buttons } from '../ui/kit';
 import { Header, OfflineStrip } from '../ui/parts';
+import { Frame, Top, HelpLabel } from '../ui/page';
 import { colors } from '../theme';
 import { addEvent, completeRoutine } from '../data/actions';
 import { clock, Ev, nowAndNext, parseJson, starsToday } from '../logic/day';
@@ -22,13 +23,15 @@ import { MySpace } from './Media';
 
 function Shell({ children, title }: { children: React.ReactNode; title: string }) {
   const pending = usePending();
-  return (
-    <View style={{ flex: 1, backgroundColor: colors.bg }}>
-      <Header title={title} />
-      <OfflineStrip waiting={pending.size} />
-      {children}
-    </View>
-  );
+  if (title)
+    return (
+      <View style={{ flex: 1, backgroundColor: colors.bg }}>
+        <Header title={title} help="caregiver" />
+        <OfflineStrip waiting={pending.size} />
+        {children}
+      </View>
+    );
+  return <Frame strip={<OfflineStrip waiting={pending.size} />}>{children}</Frame>;
 }
 
 export function CaregiverApp() {
@@ -116,13 +119,13 @@ function CaregiverHome() {
 
       {replies.length ? (
         <Card>
-          <Label>From the family</Label>
+          <HelpLabel help="fromFamily">From the family</HelpLabel>
           {replies.map((r) => <T key={r.id}>{r.by_name}: {r.text} <T small mut>{clock(r.at)}</T></T>)}
         </Card>
       ) : null}
 
       <View style={{ gap: 6 }}>
-        <Label>Today · tap when done</Label>
+        <HelpLabel help="cgToday">Today · tap when done</HelpLabel>
         {list.map((i) => {
           const isDone = done.has(i.id);
           return (
@@ -138,14 +141,14 @@ function CaregiverHome() {
         })}
       </View>
 
-      <Row>
-        <Button testID="cg-plan" variant="secondary" label="Calm plan" icon="🌿" style={{ flex: 1 }} onPress={() => go('plan')} />
-        <Button testID="cg-about" variant="secondary" label={`About ${ram}`} icon="🙂" style={{ flex: 1 }} onPress={() => go('about')} />
-      </Row>
-      <Row>
-        <Button variant="secondary" label="Help card" icon="🪪" style={{ flex: 1 }} onPress={() => go('showHelp')} />
-        <Button testID="cg-space" variant="secondary" label={`${ram}'s space`} icon="🖼️" style={{ flex: 1 }} onPress={() => go('space')} />
-      </Row>
+      <Buttons>
+        <Button testID="cg-plan" variant="secondary" label="Calm plan" icon="🌿" onPress={() => go('plan')} />
+        <Button testID="cg-about" variant="secondary" label={`About ${ram}`} icon="🙂" onPress={() => go('about')} />
+      </Buttons>
+      <Buttons>
+        <Button variant="secondary" label="Help card" icon="🪪" onPress={() => go('showHelp')} />
+        <Button testID="cg-space" variant="secondary" label={`${ram}'s space`} icon="🖼️" onPress={() => go('space')} />
+      </Buttons>
       <Gap h={20} />
       <Button variant="ghost" label="Log out of this device" onPress={() => signOut()} />
       <T small mut center>SamalaCare · version {services.appVersion}</T>
@@ -182,8 +185,7 @@ function ShiftSummary() {
     );
   return (
     <Screen>
-      <Row><Button variant="ghost" label="‹ Back" onPress={back} /></Row>
-      <T title>Summary for the family</T>
+      <Top title="Summary for the family" help="summary" />
       <T mut>Made from what you logged today. Change anything, then send.</T>
       <Field testID="summary-text" value={text} onChangeText={setText} multiline style={{ minHeight: 180 }} />
       <Field testID="summary-tomorrow" label="Anything for tomorrow?" value={tomorrow} onChangeText={setTomorrow} placeholder="For example: we are out of his favourite biscuits" />
@@ -201,8 +203,7 @@ function ReadCalmPlan() {
   const shown = steps.length ? steps : FALLBACK_PLAN;
   return (
     <Screen>
-      <Row><Button variant="ghost" label="‹ Back" onPress={back} /></Row>
-      <T title>{c.ramName}'s calm plan</T>
+      <Top title={`${c.ramName}'s calm plan`} help="readPlan" />
       {plan.data[0]?.early_signs ? <Card><Label>Early signs</Label><T>{plan.data[0].early_signs}</T></Card> : null}
       {shown.map((s, i) => <Card key={i}><T bold>{i + 1}. {s.title}</T>{s.detail ? <T>{s.detail}</T> : null}</Card>)}
       {plan.data[0]?.avoid ? <Card><Label>Please avoid</Label><T>{plan.data[0].avoid}</T></Card> : null}
@@ -218,8 +219,7 @@ function AboutRam() {
   const p = q.data[0];
   return (
     <Screen>
-      <Row><Button variant="ghost" label="‹ Back" onPress={back} /></Row>
-      <T title>{p?.name ?? c.ramName}{p?.age ? `, ${p.age}` : ''}</T>
+      <Top title={`${p?.name ?? c.ramName}${p?.age ? `, ${p.age}` : ''}`} help="aboutRam" />
       {p?.about ? <Card><Label>About</Label><T>{p.about}</T></Card> : null}
       {p?.loves ? <Card><Label>Loves</Label><T>{p.loves}</T></Card> : null}
       {p?.hard ? <Card><Label>What's hard</Label><T>{p.hard}</T></Card> : null}
@@ -251,11 +251,11 @@ function CentreHome() {
     <Screen>
       <T title>{c.ramName}</T>
       <Button testID="add-session" big icon="📝" label="Add a session" onPress={() => go('session')} />
-      <Row>
-        <Button variant="secondary" label="Help card" icon="🪪" style={{ flex: 1 }} onPress={() => go('showHelp')} />
-        <Button variant="secondary" label="Calm plan" icon="🌿" style={{ flex: 1 }} onPress={() => go('plan')} />
-      </Row>
-      <Label>Your sessions</Label>
+      <Buttons>
+        <Button variant="secondary" label="Help card" icon="🪪" onPress={() => go('showHelp')} />
+        <Button variant="secondary" label="Calm plan" icon="🌿" onPress={() => go('plan')} />
+      </Buttons>
+      <HelpLabel help="sessions">Your sessions</HelpLabel>
       {sessions.data.length === 0 ? <T mut>No sessions yet.</T> : null}
       {sessions.data.map((e) => (
         <View key={e.id} style={{ gap: 4 }}>

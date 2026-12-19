@@ -30,7 +30,7 @@ public class UploadHandler(Db db, AlertService alerts, SmsSender sms, IOptions<S
     }
 
     private static readonly HashSet<string?> FamilyRoles = new() { "owner", "family" };
-    private static readonly HashSet<string> RamEventKinds = new() { "routine_done", "star", "ram_says", "ram_help", "calm_open", "reward_reached" };
+    private static readonly HashSet<string> RamEventKinds = new() { "routine_done", "star", "ram_says", "ram_help", "calm_open", "reward_reached", "ram_doing" };
     // What a caregiver may log during a shift, and what a centre or therapist may log.
     private static readonly HashSet<string> CaregiverEventKinds = new() { "log", "said", "note", "routine_done", "star", "hard_moment", "sos_open", "sos_step", "sos_close", "shift_start", "shift_end", "shift_summary", "session", "reward_reached" };
     private static readonly HashSet<string> CentreEventKinds = new() { "session", "note", "said", "log" };

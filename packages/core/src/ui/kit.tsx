@@ -5,6 +5,7 @@ import { colors, font, size } from '../theme';
 export function T({ style, bold, mut, small, large, title, center, ...p }: TextProps & { bold?: boolean; mut?: boolean; small?: boolean; large?: boolean; title?: boolean; center?: boolean }) {
   return (
     <Text
+      maxFontSizeMultiplier={1.3}
       {...p}
       style={[
         s.text,
@@ -46,9 +47,9 @@ export function Button({
       ]}
     >
       {busy ? <ActivityIndicator color={fg} /> : (
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-          {icon ? <Text style={{ fontSize: big ? 26 : 20 }}>{icon}</Text> : null}
-          <T bold style={{ color: fg, fontSize: big ? size.large : size.body }}>{label}</T>
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, maxWidth: '100%' }}>
+          {icon ? <Text maxFontSizeMultiplier={1.2} style={{ fontSize: big ? 26 : 20 }}>{icon}</Text> : null}
+          <T bold maxFontSizeMultiplier={1.2} style={{ color: fg, fontSize: big ? size.large : size.body, flexShrink: 1, textAlign: 'center' }}>{label}</T>
         </View>
       )}
     </Pressable>
@@ -62,6 +63,15 @@ export function Card({ children, style, onPress, tint, testID }: { children: Rea
 
 export function Row({ children, style }: { children: React.ReactNode; style?: StyleProp<ViewStyle> }) {
   return <View style={[{ flexDirection: 'row', alignItems: 'center', gap: 12 }, style]}>{children}</View>;
+}
+
+/** A row of buttons that wraps onto a new line instead of squashing the words. */
+export function Buttons({ children, style }: { children: React.ReactNode; style?: StyleProp<ViewStyle> }) {
+  return (
+    <View style={[{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }, style]}>
+      {React.Children.map(children, (ch) => (ch ? <View style={{ flexGrow: 1, flexBasis: 110 }}>{ch}</View> : null))}
+    </View>
+  );
 }
 
 export function Gap({ h = 12 }: { h?: number }) {
@@ -90,7 +100,7 @@ export function Field({ label, style, ...p }: TextInputProps & { label?: string 
   return (
     <View>
       {label ? <T small bold mut style={{ marginBottom: 6 }}>{label}</T> : null}
-      <TextInput placeholderTextColor={colors.mut} {...p} style={[s.field, p.multiline && { minHeight: 96, textAlignVertical: 'top' }, style]} />
+      <TextInput maxFontSizeMultiplier={1.3} placeholderTextColor={colors.mut} {...p} style={[s.field, p.multiline && { minHeight: 96, textAlignVertical: 'top' }, style]} />
     </View>
   );
 }
@@ -120,7 +130,7 @@ export function Notice({ children, tone = 'info' }: { children: React.ReactNode;
   const t = { info: [colors.tint, colors.tint, colors.ink], warn: [colors.warnBg, colors.warnLine, colors.warnInk], ok: [colors.okTint, colors.okTint, colors.ok] }[tone];
   return (
     <View style={{ backgroundColor: t[0], borderColor: t[1], borderWidth: 1, borderRadius: 12, padding: 12 }}>
-      {typeof children === 'string' ? <T small style={{ color: t[2] }}>{children}</T> : children}
+      {React.Children.toArray(children).every((ch) => typeof ch === 'string' || typeof ch === 'number') ? <T small style={{ color: t[2] }}>{children}</T> : children}
     </View>
   );
 }
@@ -133,7 +143,7 @@ export const s = StyleSheet.create({
   text: { color: colors.ink, fontSize: size.body, lineHeight: 24, fontFamily: font.regular },
   bold: { fontFamily: font.bold, fontWeight: '700' },
   btn: { borderRadius: size.radius, paddingHorizontal: 18, alignItems: 'center', justifyContent: 'center' },
-  card: { backgroundColor: colors.card, borderColor: colors.line, borderWidth: 1, borderRadius: 20, padding: 14, gap: 8 },
-  chip: { minHeight: 44, paddingHorizontal: 14, borderRadius: 22, borderWidth: 1, borderColor: '#C9D7E4', backgroundColor: colors.card, justifyContent: 'center' },
+  card: { backgroundColor: colors.card, borderColor: colors.line, borderWidth: 1, borderRadius: 18, padding: 16, gap: 8, shadowColor: '#0B2A55', shadowOpacity: 0.06, shadowRadius: 8, shadowOffset: { width: 0, height: 2 }, elevation: 1 },
+  chip: { minHeight: 44, paddingHorizontal: 14, borderRadius: 22, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.card, justifyContent: 'center' },
   field: { backgroundColor: colors.card, borderColor: colors.line, borderWidth: 1, borderRadius: 14, minHeight: 52, paddingHorizontal: 14, fontSize: 18, color: colors.ink, fontFamily: font.regular },
 });

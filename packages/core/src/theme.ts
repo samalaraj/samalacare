@@ -1,28 +1,34 @@
-// Pale, calm design tokens from the V03 / V28 demos. One palette for everyone (no theme picker).
+// "Blue and lavender": a soft periwinkle blue with lavender and mint, chosen for low glare
+// (no bright yellow, no pure black). One palette for everyone (no theme picker).
 
 export const colors = {
-  bg: '#F5F8FB',
+  bg: '#F5F5FA',
   card: '#FFFFFF',
-  ink: '#22313F',
-  body: '#3F4C5A',
-  mut: '#5B6B7A',
-  line: '#DCE5EE',
-  tint: '#E4EEF6',
-  pri: '#3A6788',
-  priDark: '#2C5470',
+  ink: '#22263A',
+  body: '#3A3F58',
+  mut: '#5F6380',
+  line: '#E0E0EE',
+  tint: '#E6E9F8',
+  pri: '#4A5FB0',
+  priDark: '#3A4C94',
   onPri: '#FFFFFF',
-  sos: '#A9533B',
-  ok: '#2F6A52',
-  okTint: '#E6F2EC',
-  star: '#C9971C',
-  starOff: '#D5DDE5',
-  warnBg: '#FFF6E5',
-  warnLine: '#EAD9B0',
+  lavender: '#E9E5F6',
+  lavInk: '#6E5BAA',
+  mint: '#E3F2EE',
+  rose: '#F4E6EC',
+  sos: '#B05A4A',
+  sosTint: '#F6E6E2',
+  ok: '#3F8A79',
+  okTint: '#E3F2EE',
+  star: '#B58C3A',
+  starOff: '#DCDCEA',
+  warnBg: '#FBF3E4',
+  warnLine: '#E8D6B0',
   warnInk: '#5A4A1E',
   waiting: '#8A6A1E',
-  calm: '#EEF4F9',
-  calmCircle: '#D7E5F0',
-  calmInk: '#2C5470',
+  calm: '#EFEDF8',
+  calmCircle: '#DCD6F2',
+  calmInk: '#3A4C94',
 } as const;
 
 export const font = {
@@ -41,3 +47,6 @@ export const size = {
   pad: 16,
   touch: 48, // minimum touch size
 };
+
+/** react-native-web paints the "on" thumb of a Switch teal unless told otherwise. */
+export const WEB_SWITCH = { activeThumbColor: '#FFFFFF', activeTrackColor: colors.pri } as object;
