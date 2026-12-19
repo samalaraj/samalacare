@@ -3,6 +3,7 @@ import { Linking, Pressable, Switch, useWindowDimensions, View } from 'react-nat
 import { useQuery, useStatus } from '@powersync/react';
 import { useApp, useCircle, usePending } from '../app/AppContext';
 import { useIntro } from '../app/Intro';
+import { PermissionsButton } from './Permissions';
 import { Button, Card, Chip, Chips, Divider, Field, Gap, Label, Notice, Row, Screen, T, Buttons } from '../ui/kit';
 import { Top, HelpLabel } from '../ui/page';
 import { colors, WEB_SWITCH } from '../theme';
@@ -366,6 +367,12 @@ export function MoreTab() {
         </T>
         <T small mut>Server: {serverUrl.replace(/^https?:\/\//, '')}</T>
         <T small mut>Everything on this phone keeps working with no internet. Changes send by themselves later.</T>
+      </Card>
+
+      <Card>
+        <T bold large>Permissions</T>
+        <T small mut>See what this {services.platform === 'web' ? 'browser' : 'phone'} lets SamalaCare use: notifications, microphone, camera and location.</T>
+        <PermissionsButton variant="secondary" />
       </Card>
 
       <PrivacyCard serverUrl={serverUrl} />

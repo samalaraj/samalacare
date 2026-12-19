@@ -70,6 +70,8 @@ export class Api {
     return this.call<{ session_token: string; is_new: boolean; person: MePerson }>('/api/auth/pair', { code, device_label: deviceLabel });
   }
   me() { return this.call<MePerson>('/api/me'); }
+  /** "Find Ram's phone now": his phone answers with where it is (at once if the app is open, else within about 15 minutes). */
+  askLocation() { return this.call<{ ok: boolean; asked_at: string | null }>('/api/location/ask', {}); }
   updateMe(p: { display_name?: string; skip_backup?: boolean }) { return this.call<MePerson>('/api/me', p); }
   syncToken() { return this.call<{ token: string; expires_at: string; powersync_url: string }>('/api/auth/token', {}); }
   signOut() { return this.call('/api/auth/signout', {}); }

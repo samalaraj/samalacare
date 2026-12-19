@@ -131,6 +131,28 @@ export function OutButtons() {
   );
 }
 
+/** "Find Ram's phone now": asks his phone once. No moving trail is kept (0.8.3). */
+function FindPhone({ ram, seenAt }: { ram: string; seenAt: string | null }) {
+  const { api } = useApp();
+  const [askedAt, setAskedAt] = useState<number | null>(null);
+  const [msg, setMsg] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const answered = askedAt !== null && seenAt !== null && new Date(seenAt).getTime() >= askedAt - 60_000;
+  return (
+    <View style={{ gap: 6 }}>
+      <Button testID="find-ram-phone" icon="📍" label={`Find ${ram}'s phone now`} busy={busy} onPress={async () => {
+        setBusy(true); setMsg(null);
+        try { await api.askLocation(); setAskedAt(Date.now()); }
+        catch (e) { setMsg(e instanceof Error ? e.message : 'Could not ask. Please try again.'); }
+        finally { setBusy(false); }
+      }} />
+      {askedAt !== null && !answered ? <Notice testID="find-asked">{`Asked ${ram}'s phone. If SamalaCare is open on it, the answer comes in a few seconds. If not, it can take up to 15 minutes.`}</Notice> : null}
+      {answered ? <T testID="find-answered" small bold style={{ color: colors.ok }}>{`${ram}'s phone answered.`}</T> : null}
+      {msg ? <Notice tone="warn">{msg}</Notice> : null}
+    </View>
+  );
+}
+
 export function Places() {
   const { db, services } = useApp();
   const c = useCircle();
@@ -212,7 +234,7 @@ export function Places() {
       {asking ? (
         <Card tint={colors.warnBg}>
           <T bold>Share location from {c.ramName}'s phone?</T>
-          <T small>{c.ramName}'s phone tells the family where it is every few minutes while it moves, and if it leaves a safe place. Only the family sees it. It is kept for 30 days, then deleted. Please also tell {c.ramName}, in his own way.</T>
+          <T small>{c.ramName}'s phone tells the family where it is only when someone in the family taps "Find {c.ramName}'s phone now", and if it leaves a safe place. It does not keep a trail of where he goes. Only the family sees it. It is kept for 30 days, then deleted. Please also tell {c.ramName}, in his own way.</T>
           <Button testID="location-yes" label="Yes, turn it on" onPress={async () => { if (db && c.circleId && c.actor) await setLocationOn(db, c.circleId, c.actor.personId, true); setAsking(false); }} />
           <Button variant="ghost" label="Not now" onPress={() => setAsking(false)} />
         </Card>
@@ -222,6 +244,7 @@ export function Places() {
           <Switch trackColor={{ true: colors.pri, false: colors.line }} thumbColor="#FFFFFF" {...WEB_SWITCH} testID="location-on" value={on} onValueChange={(v) => { if (v) setAsking(true); else if (db && c.circleId && c.actor) setLocationOn(db, c.circleId, c.actor.personId, false); }} />
         </Row>
       )}
+      {on ? <FindPhone ram={c.ramName} seenAt={l?.at ?? null} /> : null}
       {on ? (
         l ? (
           <Card testID="last-location">
@@ -229,7 +252,7 @@ export function Places() {
             <T small mut>Seen {clock(l.at)} · {ago(l.at)}{l.accuracy_m ? ` · within ${l.accuracy_m} m` : ''}</T>
             <Button variant="secondary" icon="🗺️" label="Open in Maps" onPress={() => Linking.openURL(mapLink(l.lat, l.lng))} />
           </Card>
-        ) : <Notice>{`Waiting for ${c.ramName}'s phone. Open SamalaCare on it once, and allow location "all the time".`}</Notice>
+        ) : <Notice>{`No answer from ${c.ramName}'s phone yet. Open SamalaCare on it once, and allow location "all the time". Then tap "Find ${c.ramName}'s phone now".`}</Notice>
       ) : null}
       {trip ? <TripCard trip={trip} /> : null}
       <OutCards places={places} />

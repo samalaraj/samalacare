@@ -12,14 +12,20 @@ import { HelpCardView, useHelpCard } from './Help';
 import { dayStory, rewardStatus, storyAnswers, storyQuestions } from '../logic/care';
 import { MySpace, MediaTab } from './Media';
 import { orderChoices } from '../logic/learn';
+import { PermissionsPage } from './Permissions';
 
 // Ram's own screen. Calm, predictable, the same layout every day. Only now and next,
 // his stars and his calm corner. No logs, no reports, no adults' messages about him.
 
-type View_ = 'home' | 'stars' | 'calm' | 'success' | 'help' | 'story' | 'space' | 'doing';
+type View_ = 'home' | 'stars' | 'calm' | 'success' | 'help' | 'story' | 'space' | 'doing' | 'settings';
 
 // Things Ram can say he is doing at any time, day or night, whatever the usual day says.
 const DOING: Array<[string, string]> = [['🌅', 'Woke up'], ['🍽️', 'Eating'], ['🥤', 'Drinking'], ['🚽', 'Toilet'], ['😴', 'Going to sleep'], ['🧸', 'Playing'], ['📺', 'Watching TV'], ['🌳', 'Outside'], ['🚗', 'In the car'], ['🛁', 'Bath']];
+// Some ask one more question: which meal, what game. He can also say it with the Mic.
+const MORE: Record<string, { question: string; options: Array<[string, string]> }> = {
+  Eating: { question: 'What are you eating?', options: [['🍳', 'Breakfast'], ['🍛', 'Lunch'], ['🍪', 'Snack time'], ['🍽️', 'Dinner']] },
+  Playing: { question: 'What are you playing?', options: [['🖼️', 'Pictures'], ['💻', 'Laptop'], ['🧩', 'Puzzle']] },
+};
 
 export function RamApp() {
   const { db, services } = useApp();
@@ -27,6 +33,7 @@ export function RamApp() {
   const d = useCircleData(c.circleId);
   const help = useHelpCard(c.circleId, c.ramName);
   const [view, setView] = useState<View_>('home');
+  const [more, setMore] = useState<string | null>(null);
   const [spaceTab, setSpaceTab] = useState<MediaTab>('photo');
   // Free-time choices he picks most come first. Counted on this phone only.
   const [picks, setPicks] = useState<Record<string, number>>({});
@@ -70,7 +77,15 @@ export function RamApp() {
   };
   const doneWith = () => finish(nowItem);
   const sayDoing = async (label: string) => {
-    if (db && c.actor) await addEvent(db, c.actor, { kind: 'ram_doing', text: label, ramVisible: true });
+    if (MORE[label] && !more) { setMore(label); return; }
+    if (db && c.actor) await addEvent(db, c.actor, { kind: 'ram_doing', text: more ? `${more}: ${label}` : label, ramVisible: true });
+    setMore(null);
+    setView('home');
+  };
+  /** What he said with the Mic goes to his family as his own words. */
+  const saySpoken = async (text: string) => {
+    if (db && c.actor) await addEvent(db, c.actor, { kind: 'ram_says', text: more ? `${more}: ${text}` : text, ramVisible: true, data: { from: 'mic' } });
+    setMore(null);
     setView('home');
   };
 
@@ -90,12 +105,35 @@ export function RamApp() {
   if (view === 'stars') return <MyStars onBack={() => setView('home')} list={list} done={done} stars={stars} goal={goal} reward={d.reward?.name ?? 'your treat'} total={starsTotal(d.events)} rewards={rewards} />;
   if (view === 'story') return <MyDayStory onBack={() => setView('home')} />;
   if (view === 'space') return <MySpace onBack={() => setView('home')} startTab={spaceTab} />;
+  if (view === 'settings') return <PermissionsPage onBack={() => setView('home')} />;
+
+  if (view === 'doing' && more) {
+    const m = MORE[more];
+    return (
+      <Screen>
+        <T title>{m.question}</T>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
+          {m.options.map(([icon, label]) => (
+            <Pressable key={label} testID={`doing-more-${label}`} accessibilityRole="button" accessibilityLabel={label} onPress={() => sayDoing(label)}
+              style={({ pressed }) => ({ flexBasis: '45%', flexGrow: 1, alignItems: 'center', gap: 4, paddingVertical: 16, borderRadius: 18, backgroundColor: colors.lavender, borderWidth: 1, borderColor: pressed ? colors.pri : colors.lavender })}>
+              <Text maxFontSizeMultiplier={1} style={{ fontSize: 40 }}>{icon}</Text>
+              <T center bold large>{label}</T>
+            </Pressable>
+          ))}
+        </View>
+        <T small bold mut style={{ letterSpacing: 1 }}>SOMETHING ELSE? TELL ME</T>
+        <RamMic onSaid={saySpoken} />
+        <Button big variant="secondary" label="Back" onPress={() => setMore(null)} testID="doing-more-back" />
+      </Screen>
+    );
+  }
 
   if (view === 'doing') {
     const open = list.filter((i) => !done.has(i.id));
     return (
       <Screen>
         <T title>What are you doing?</T>
+        <RamMic onSaid={saySpoken} />
         {open.length ? <T small bold mut style={{ letterSpacing: 1 }}>FROM MY DAY</T> : null}
         {open.map((i) => (
           <Pressable key={i.id} testID={`doing-item-${i.label}`} accessibilityRole="button" accessibilityLabel={`I did ${i.label}`} onPress={() => finish(i)}
@@ -115,7 +153,7 @@ export function RamApp() {
             </Pressable>
           ))}
         </View>
-        <Button big variant="secondary" label="Back" onPress={() => setView('home')} testID="doing-back" />
+        <Button big variant="secondary" label="Back" onPress={() => { setMore(null); setView('home'); }} testID="doing-back" />
       </Screen>
     );
   }
@@ -219,7 +257,57 @@ export function RamApp() {
         ))}
       </View>
       <Button testID="ram-help-card" variant="ghost" icon="🪪" label="My help card" onPress={() => setView('help')} />
+      <Button testID="ram-settings" variant="ghost" icon="⚙️" label="This phone's permissions" onPress={() => setView('settings')} />
     </Screen>
+  );
+}
+
+/** A big Mic button: Ram says something in his own words, sees what was heard, and sends it to his family. */
+function RamMic({ onSaid }: { onSaid: (text: string) => void }) {
+  const { services } = useApp();
+  const [stage, setStage] = useState<'idle' | 'listening' | 'heard'>('idle');
+  const [text, setText] = useState('');
+  const [error, setError] = useState('');
+  const stop = useRef<null | (() => void)>(null);
+  useEffect(() => () => { stop.current?.(); }, []);
+  const start = async () => {
+    setError(''); setText('');
+    try {
+      stop.current = await services.speech.start({
+        onPartial: setText,
+        onFinal: (t) => { setText(t); setStage('heard'); },
+        onError: (m) => setError(m),
+        onEnd: () => setStage((s) => (s === 'listening' ? 'idle' : s)),
+      });
+      setStage('listening');
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'The microphone did not start.');
+      setStage('idle');
+    }
+  };
+  if (stage === 'listening')
+    return (
+      <Card tint={colors.mint} testID="ram-mic-listening" style={{ alignItems: 'center' }}>
+        <Text maxFontSizeMultiplier={1} style={{ fontSize: 48 }}>🎤</Text>
+        <T large bold center>I'm listening…</T>
+        {text ? <T center large>{text}</T> : <T center mut>Say it now.</T>}
+        <Button testID="ram-mic-stop" big variant="ok" label="I'm done" onPress={() => stop.current?.()} />
+      </Card>
+    );
+  if (stage === 'heard')
+    return (
+      <Card tint={colors.mint} testID="ram-mic-heard">
+        <T small bold mut style={{ letterSpacing: 1 }}>YOU SAID</T>
+        <T testID="ram-mic-text" large bold>{text}</T>
+        <Button testID="ram-mic-send" big variant="ok" icon="✓" label="Send to my family" onPress={() => { const t = text.trim(); setStage('idle'); setText(''); if (t) onSaid(t); }} />
+        <Button testID="ram-mic-again" variant="ghost" label="Say it again" onPress={start} />
+      </Card>
+    );
+  return (
+    <>
+      <Button testID="ram-mic" big icon="🎤" label="Tell with my voice" onPress={start} />
+      {error ? <T small mut center>{error}</T> : null}
+    </>
   );
 }
 

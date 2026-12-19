@@ -3,7 +3,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { View } from 'react-native';
 import { PowerSyncDatabase } from '@powersync/web';
-import { AppSchema, LocationServices, MediaServices, PickedFile, PlatformServices, SamalaApp, SpeechHandlers } from '@samalacare/core';
+import { AppSchema, LocationServices, PermissionKey, PermissionServices, PermissionState, MediaServices, PickedFile, PlatformServices, SamalaApp, SpeechHandlers } from '@samalacare/core';
 import { makeWebAi } from './webAi';
 
 // Browser versions of the few platform pieces. Everything else is shared with the phone app.
@@ -144,7 +144,7 @@ const webMedia: MediaServices = {
 
 // Location in the browser: only while the page is open (phones use the app for background sharing).
 let watchId: number | null = null;
-let lastSent = 0;
+let shareCfg: { serverUrl: string; token: string } | null = null;
 const webLocation: LocationServices = {
   here() {
     return new Promise((resolve, reject) => {
@@ -156,20 +156,26 @@ const webLocation: LocationServices = {
       );
     });
   },
+  // On demand (0.8.3): no trail. While the page is open, answer "Where is the phone?" when the family asks.
   async startSharing({ serverUrl, token }) {
     if (!navigator.geolocation) return { ok: false, reason: 'No location in this browser.' };
-    if (watchId !== null) navigator.geolocation.clearWatch(watchId);
-    watchId = navigator.geolocation.watchPosition((p) => {
-      if (Date.now() - lastSent < 4 * 60_000) return;
-      lastSent = Date.now();
-      fetch(`${serverUrl}/api/location`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ points: [{ lat: p.coords.latitude, lng: p.coords.longitude, accuracy: p.coords.accuracy, at: new Date(p.timestamp).toISOString() }] }),
-      }).catch(() => undefined);
-    }, () => undefined, { enableHighAccuracy: false, maximumAge: 60_000 });
+    shareCfg = { serverUrl, token };
+    watchId = 1;
     return { ok: true };
   },
-  async stopSharing() { if (watchId !== null) navigator.geolocation.clearWatch(watchId); watchId = null; },
+  async sendNow() {
+    const c = shareCfg;
+    if (!c || !navigator.geolocation) return;
+    const r = await fetch(`${c.serverUrl}/api/location/ask`, { headers: { Authorization: `Bearer ${c.token}` } }).then((x) => x.json()).catch(() => ({}));
+    if (!r.ask) return;
+    navigator.geolocation.getCurrentPosition((p) => {
+      fetch(`${c.serverUrl}/api/location`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${c.token}` },
+        body: JSON.stringify({ points: [{ lat: p.coords.latitude, lng: p.coords.longitude, accuracy: p.coords.accuracy, at: new Date(p.timestamp).toISOString() }] }),
+      }).catch(() => undefined);
+    }, () => undefined, { enableHighAccuracy: true, timeout: 15000 });
+  },
+  async stopSharing() { shareCfg = null; watchId = null; },
   async sharing() { return watchId !== null; },
 };
 
@@ -206,6 +212,36 @@ function WebIntro({ onEnd }: { onEnd: () => void }) {
   );
 }
 
+// What this browser lets SamalaCare use (the address-bar icon changes it).
+const WEB_PERMS: Array<[PermissionKey, string]> = [['notifications', 'notifications'], ['microphone', 'microphone'], ['camera', 'camera'], ['location', 'geolocation']];
+const webPermissions: PermissionServices = {
+  async check() {
+    const out: Array<{ key: PermissionKey; state: PermissionState }> = [];
+    for (const [key, name] of WEB_PERMS) {
+      let st: PermissionState = 'unknown';
+      try {
+        const r = await navigator.permissions.query({ name: name as PermissionName });
+        st = r.state === 'granted' ? 'allowed' : r.state === 'denied' ? 'denied' : 'ask';
+      } catch {
+        if (key === 'notifications' && 'Notification' in window) st = Notification.permission === 'granted' ? 'allowed' : Notification.permission === 'denied' ? 'denied' : 'ask';
+      }
+      out.push({ key, state: st });
+    }
+    return out;
+  },
+  async ask(key) {
+    if (key === 'notifications' && 'Notification' in window) { await Notification.requestPermission(); return; }
+    if (key === 'location' || key === 'locationAlways') {
+      await new Promise<void>((res) => navigator.geolocation.getCurrentPosition(() => res(), () => res(), { timeout: 15000 }));
+      return;
+    }
+    try {
+      const s = await navigator.mediaDevices.getUserMedia(key === 'camera' ? { video: true } : { audio: true });
+      s.getTracks().forEach((t) => t.stop());
+    } catch { /* refused */ }
+  },
+};
+
 function makeServices(): PlatformServices {
   const dbs = new Map<string, PowerSyncDatabase>();
   const serverUrl = process.env.NEXT_PUBLIC_SERVER_URL || window.location.origin;
@@ -224,6 +260,7 @@ function makeServices(): PlatformServices {
     },
     platform: 'web',
     IntroVideo: WebIntro,
+    permissions: webPermissions,
     // The browser app is served by the same server as the API.
     defaultServerUrl: process.env.NEXT_PUBLIC_SERVER_URL || window.location.origin,
     canChangeServer: false,

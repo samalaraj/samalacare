@@ -49,7 +49,7 @@ streams:
     queries:
       - SELECT * FROM circle WHERE id IN ram_circles
       - SELECT id, circle_id, person_id, role, display_name, relation, phone, status FROM membership WHERE circle_id IN ram_circles
-      - SELECT id, circle_id, name, age, loves, chimes, location_on, version FROM ram_profile WHERE circle_id IN ram_circles
+      - SELECT id, circle_id, name, age, loves, chimes, location_on, location_ask_at, version FROM ram_profile WHERE circle_id IN ram_circles
       - SELECT id, circle_id, name, lat, lng, radius_m, hours_from, hours_to, days, active, slots, kind, until FROM place WHERE circle_id IN ram_circles
       - SELECT * FROM routine_item WHERE circle_id IN ram_circles
       - SELECT * FROM calm_plan WHERE circle_id IN ram_circles

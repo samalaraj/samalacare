@@ -10,8 +10,8 @@ public record LocationFence(string PlaceId, string Event, DateTimeOffset? At);
 public record LocationRequest(List<LocationPoint>? Points, LocationFence? Fence);
 
 /// <summary>
-/// Ram's phone sends where it is (every few minutes while moving) and when it leaves or enters a
-/// safe place. If Ram leaves a safe place while he is expected to be there, the family gets a text
+/// Ram's phone sends where it is when the family asks ("Find Ram's phone now", since 0.8.3 there is
+/// no moving trail) and when it leaves or enters a safe place. If Ram leaves a safe place while he is expected to be there, the family gets a text
 /// and the support desk gets an alert. History is kept 30 days.
 /// </summary>
 public static class LocationEndpoints
@@ -90,6 +90,36 @@ public static class LocationEndpoints
 
     public static void Map(WebApplication app)
     {
+        // A parent (owner or family) asks where Ram's phone is. His phone answers through sync at once
+        // when the app is open, or within about 15 minutes when it is closed.
+        app.MapPost("/api/location/ask", async (HttpContext ctx, SessionService sessions, Db db) =>
+        {
+            var personId = await sessions.PersonAsync(ctx);
+            if (personId is null) return Results.Unauthorized();
+            await using var c = await db.OpenAsync();
+            var circleId = await c.ExecuteScalarAsync<string?>(
+                "SELECT m.circle_id FROM membership m JOIN ram_profile r ON r.circle_id=m.circle_id WHERE m.person_id=@personId AND m.role IN ('owner','family') AND m.status='active' AND r.location_on=1 ORDER BY m.circle_id LIMIT 1", new { personId });
+            if (circleId is null) return Results.Json(new { error = "Location from the phone is off, or you are not in this family." }, statusCode: 403);
+            // Once every 20 seconds at most, so repeated taps do not keep waking the phone.
+            var at = await c.ExecuteScalarAsync<DateTime?>(
+                @"UPDATE ram_profile SET location_ask_at = now() WHERE circle_id=@circleId AND (location_ask_at IS NULL OR location_ask_at < now() - interval '20 seconds') RETURNING location_ask_at", new { circleId })
+                ?? await c.ExecuteScalarAsync<DateTime?>("SELECT location_ask_at FROM ram_profile WHERE circle_id=@circleId", new { circleId });
+            return Results.Ok(new { ok = true, asked_at = at });
+        });
+
+        // Ram's phone: is there an open question? (Checked about every 15 minutes when the app is closed.)
+        app.MapGet("/api/location/ask", async (HttpContext ctx, SessionService sessions, Db db) =>
+        {
+            var personId = await sessions.PersonAsync(ctx);
+            if (personId is null) return Results.Unauthorized();
+            await using var c = await db.OpenAsync();
+            var ask = await c.ExecuteScalarAsync<bool>(
+                @"SELECT EXISTS(SELECT 1 FROM membership m JOIN ram_profile r ON r.circle_id=m.circle_id
+                  WHERE m.person_id=@personId AND m.role='ram' AND m.status='active' AND r.location_on=1
+                    AND r.location_ask_at > now() - interval '1 hour' AND r.location_ask_at > COALESCE(r.location_answered_at, '-infinity'))", new { personId });
+            return Results.Ok(new { ask });
+        });
+
         app.MapPost("/api/location", async (LocationRequest req, HttpContext ctx, SessionService sessions, Db db, AlertService alerts, IConfiguration config) =>
         {
             var personId = await sessions.PersonAsync(ctx);
@@ -133,6 +163,9 @@ public static class LocationEndpoints
                     ON CONFLICT (id) DO UPDATE SET lat=@Lat, lng=@Lng, accuracy_m=@acc, place_name=@name, at=@at WHERE last_location.at <= @at",
                     new { circleId, p.Lat, p.Lng, acc = (int?)p.Accuracy, name = inside?.Name, at });
             }
+
+            if (points.Count > 0)
+                await c.ExecuteAsync("UPDATE ram_profile SET location_answered_at = now() WHERE circle_id=@circleId", new { circleId });
 
             if (req.Fence is { Event: "exit" } fence)
             {

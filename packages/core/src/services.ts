@@ -74,6 +74,9 @@ export interface PlatformServices {
    */
   IntroVideo?: ComponentType<{ onEnd: () => void }>;
 
+  /** What this device has allowed SamalaCare to use, for the "This phone's permissions" page. */
+  permissions?: PermissionServices;
+
   /** Registers a handler for the Android back button. Returns an unsubscribe function. */
   onBack?(handler: () => boolean): () => void;
 
@@ -81,6 +84,19 @@ export interface PlatformServices {
   deviceLabel: string;
   /** Shown in the app so builds can be told apart, e.g. "0.2.0 (build 42)". */
   appVersion: string;
+}
+
+export type PermissionKey = 'notifications' | 'microphone' | 'camera' | 'location' | 'locationAlways';
+/** allowed; ask = not decided yet (can be asked); denied = turned off (change it in the phone's Settings); unknown = can't tell here. */
+export type PermissionState = 'allowed' | 'ask' | 'denied' | 'unknown';
+
+export interface PermissionServices {
+  /** Which permissions this device has given. Only the ones that apply here are listed. */
+  check(): Promise<Array<{ key: PermissionKey; state: PermissionState }>>;
+  /** Asks for one (shows the phone's or browser's own question). */
+  ask(key: PermissionKey): Promise<void>;
+  /** Opens SamalaCare's page in the phone's Settings (absent in the browser). */
+  openSettings?(): void;
 }
 
 export interface OnDeviceAi {
@@ -143,9 +159,11 @@ export interface SafePlace { id: string; name: string; lat: number; lng: number;
 export interface LocationServices {
   /** Where this device is now. Asks for permission if needed. */
   here(): Promise<{ lat: number; lng: number; accuracy: number }>;
-  /** Ram's phone: share location with the family and watch the safe places, even when the app is closed. */
+  /** Ram's phone: be ready to answer "Where is the phone?" and watch the safe places, even when the app is closed. No moving trail. */
   startSharing(cfg: { serverUrl: string; token: string; places: SafePlace[]; ramName: string }): Promise<{ ok: boolean; reason?: string }>;
   stopSharing(): Promise<void>;
+  /** Ram's phone: if the family asked "Where is the phone?" and it has not been answered, send where it is now. */
+  sendNow?(): Promise<void>;
   /** Whether sharing is running now. */
   sharing(): Promise<boolean>;
 }
