@@ -112,6 +112,33 @@ export function findTime(clause: string, routineMode = false): FoundTime | null 
 
 // ---------- clauses ----------
 
+/**
+ * Tidies what the phone's speech service wrote, before anything is split:
+ * "6:30 a.m." is a time, not the end of a sentence; "7.10" is 7:10; "at 830" and "till about 8830"
+ * (the speech service repeating a digit) are 8:30; "at 8 30" is 8:30.
+ */
+export function normalizeSpoken(text: string): string {
+  const clock = (h: number, m: number) => (h <= 23 && m <= 59 ? `${h}:${String(m).padStart(2, '0')}` : null);
+  return text
+    .replace(/\s+/g, ' ')
+    // "a.m." that ends a sentence keeps its full stop; any other "a.m." is just "am".
+    .replace(/(\d)\s*([ap])\.\s?m\.(?=\s+[A-Z]|\s*$)/g, (_, d: string, ap: string) => `${d} ${ap.toLowerCase()}m.`)
+    .replace(/(\d)\s*([ap])\.\s?m\b\.?/gi, (_, d: string, ap: string) => `${d} ${ap.toLowerCase()}m`)
+    .replace(/(\d)\s*\.\s*(\d{2})\b/g, '$1:$2')
+    .replace(/\b(at|by|around|about|till|until|from|before|after|to)\s+(\d{3,4})\b(?!\s*(?:min|minute|hour|hr|year|yrs|km|ml|rupees|rs|steps)\b)/gi, (all, cue: string, n: string) => {
+      const four = n.length === 4;
+      const t = four
+        ? clock(Number(n.slice(0, 2)), Number(n.slice(2))) ?? (n[0] === n[1] ? clock(Number(n[1]), Number(n.slice(2))) : null)
+        : clock(Number(n[0]), Number(n.slice(1)));
+      return t ? `${cue} ${t}` : all;
+    })
+    .replace(/\b(at|by|around|about|till|until|from)\s+(\d{1,2})\s(\d{2})\b(?!\s*(?:min|minute|hour|hr|year|yrs))/gi, (all, cue: string, h: string, m: string) => {
+      const t = clock(Number(h), Number(m));
+      return t ? `${cue} ${t}` : all;
+    })
+    .trim();
+}
+
 /** "brushed his teeth at 7 and had breakfast" -> two parts, when each side names an activity. */
 function splitOnActivities(text: string): string {
   return text.replace(/([^.,;]+?)\s+and\s+([^.,;]+)/gi, (all, a: string, b: string) => {
@@ -121,11 +148,58 @@ function splitOnActivities(text: string): string {
   });
 }
 
+const hasActivity = (s: string) => ACTIVITY_WORDS.some((x) => x.words.test(s)) || HARD_WORDS.test(s);
+
+/** Words that say when, and belong with the time before them: "11 pm in the night", "8 o'clock". */
+const TIME_TAIL = /^(?:o'? ?clock|in the (?:night|morning|evening|afternoon)|at night|last night|this morning|today|yesterday)\b\s*/i;
+
+/**
+ * Speech often comes without full stops: "woke up at 6:30 brushed at 7 breakfast at 8".
+ * A time usually ends a thought, so split after it when what follows is a new thing that happened.
+ */
+function splitAfterTimes(clause: string): string[] {
+  const t = findTime(clause);
+  if (!t) return [clause];
+  let end = t.index + t.length;
+  for (let m = TIME_TAIL.exec(clause.slice(end).trimStart()); m; m = TIME_TAIL.exec(clause.slice(end).trimStart())) {
+    end = clause.length - clause.slice(end).trimStart().length + m[0].length;
+  }
+  const head = clause.slice(0, end).trim();
+  const rest = clause.slice(end).trim().replace(/^(and|so|then|and then)\s+/i, '');
+  if (!rest || /^(because|cause|coz|as|for|with|till|until|since|when|while|but|after|before)\b/i.test(rest)) return [clause];
+  const isNew = hasActivity(rest) || findTime(rest) !== null || /^(he|she|ram|we|they|i)\b/i.test(rest);
+  // "At around 10 o'clock he leaves..." : a time on its own belongs to what comes after it.
+  return isNew && tidy(head).length > 0 ? [head, ...splitAfterTimes(rest)] : [clause];
+}
+
+const SUBJECT_VERB = /\b(he|she|ram)\s+(?:was|is|had|has|got|went|took|did|didn'?t|ate|slept|woke|played|watched|came|started|seemed|looked|became|felt|refused|enjoyed|cried|laughed)\b/gi;
+const JOINING_WORDS = /\b(said|says|that|because|cause|coz|when|while|after|before|until|till|and|so|if|as|then|but|since|once|where|think|know|hope|felt|feel|saw|see|told)\s*$/i;
+
+/** "had idli for breakfast he was very happy" -> two parts: a new "he was ..." starts a new thought. */
+function splitAtNewSubject(clause: string): string[] {
+  SUBJECT_VERB.lastIndex = 0;
+  let m: RegExpExecArray | null;
+  while ((m = SUBJECT_VERB.exec(clause))) {
+    if (m.index === 0) continue;
+    const head = clause.slice(0, m.index).trim();
+    if (JOINING_WORDS.test(head)) continue;
+    if (!(hasActivity(head) || findTime(head))) continue;
+    return [head, ...splitAtNewSubject(clause.slice(m.index).trim())];
+  }
+  return [clause];
+}
+
+/** "so that's his morning schedule for the day", "that's it": not something that happened. */
+const FILLER_TAIL = /\s*,?\s*\b(?:so\s+)?(?:that'?s|that is|thats)\s+(?:it|all|about it|his|her|the|my|what)\b.*$/i;
+
 export function splitClauses(text: string): string[] {
-  return splitOnActivities(text.replace(/\s+/g, ' ').replace(/(\d)\.(\d{2})\b/g, '$1:$2'))
-    .split(/(?:[.;!?\n]+|,\s*(?:and\s+)?then\b|,|\bthen\b|\band then\b|\bafter that\b|\bafterwards\b|\band\s+(?=(?:he|she|we|they|ram|i)\b)|\bbut\b|\bhowever\b|\bwhereas\b|\bthough\b)/i)
-    .map((c) => c.trim().replace(/^(and|so|but|also)\s+/i, '').trim())
-    .filter((c) => c.length > 1);
+  return splitOnActivities(normalizeSpoken(text))
+    .split(/(?:[.;!?\n]+|,\s*(?:and\s+)?then\b|,|\bthen\b|\band then\b|\bafter that\b|\bafterwards\b|\band\s+(?=(?:he|she|we|they|ram|i|that)\b)|\bbut\b|\bhowever\b|\bwhereas\b|\bthough\b)/i)
+    .map((c) => c.trim().replace(/^(and|so|but|also)\s+/i, '').replace(FILLER_TAIL, '').trim())
+    .flatMap(splitAfterTimes)
+    .flatMap(splitAtNewSubject)
+    .map((c) => c.replace(/^(and|so|but|also|then)\s+/i, '').trim())
+    .filter((c) => c.length > 1 && !/^(?:so\s+)?(?:that'?s|that is|thats|ok|okay|yes|no|um+|uh+)\b[^a-z]*$/i.test(c));
 }
 
 /** The activity mentioned first in the clause ("car to day centre" is a car ride). */
@@ -149,11 +223,17 @@ const cap = (s: string) => (s ? s[0].toUpperCase() + s.slice(1) : s);
 
 /** "he had his breakfast at 8" -> "Had his breakfast" */
 export function tidy(clause: string) {
+  let c = clause;
+  const t = findTime(c);
+  if (t) {
+    const before = c.slice(0, t.index).replace(/\b(?:at|by|around|about|till|until|from)(?:\s+(?:around|about))?\s*$/i, '');
+    c = `${before} ${c.slice(t.index + t.length).replace(/^\s*o'? ?clock\b/i, '')}`;
+  }
   return cap(
-    clause
+    c
       .replace(/\b(at|by|around|about)\s+\d{1,2}([:.]\d{2})?\s*(am|pm|a\.m\.|p\.m\.)?/gi, '')
-      .replace(/^(today|this morning|in the morning|this evening|tonight)\s*,?\s*/i, '')
-      .replace(/^(ram|he|she|my son|my daughter)\s+/i, '')
+      .replace(/^\s*(today|this morning|today morning|in the morning|this evening|tonight)\s*,?\s*/i, '')
+      .replace(/^\s*(ram|he|she|my son|my daughter)\s+/i, '')
       .replace(/\s+/g, ' ')
       .trim()
       .replace(/[,.]$/, ''),
@@ -182,9 +262,17 @@ export function parseDayTalk(text: string, routine: RoutineLike[], nowMinutes: n
     const said = /\b(?:ram|he|she)\s+(?:said|says|told me|was saying)\s*[:,]?\s*["“']?([^"”']+)["”']?/i.exec(clause);
     const t = findTime(clause);
     let act = matchActivity(clause);
+    // "slept till 8:30" is when he woke up, not when he went to bed.
+    if (/\b(?:slept|sleeping|sleeps|sleep)\s+(?:in\s+)?(?:till|until|up ?to)\b/i.test(clause)) act = WAKE;
     // "He usually gets up at 6:30": the usual routine, not today. Remember the activity for "but today it was 7:30".
     if (HABIT.test(clause) && !/\btoday\b/i.test(clause) && !said) { lastAct = act ?? lastAct; continue; }
-    if (!act && t && lastAct && /^(today|it was|it's|was|this morning)\b/i.test(clause)) act = lastAct;
+    // "...woke up at 11 pm, and that early morning at 2": the same thing again, at another time.
+    if (!act && t && lastAct && (/^(today|it was|it's|was|this morning)\b/i.test(clause) || /\bagain\b/i.test(clause)
+      || /^(?:and\s+)?(?:that|this|then|also)?\s*(?:early\s+)?(?:morning|night)\b/i.test(clause)
+      // "...at 11 pm and at 2 am": a time on its own is the same thing again.
+      || !tidy(clause))) act = lastAct;
+    // Nothing but a time, and nothing before it to belong to: not an entry.
+    if (!act && !said && !tidy(clause)) continue;
     lastAct = act ?? lastAct;
     // "a little bit late" is not biting.
     const hardText = clause.replace(/\b(a little bit|a bit|little bit)\b/gi, 'slightly');
@@ -205,6 +293,8 @@ export function parseDayTalk(text: string, routine: RoutineLike[], nowMinutes: n
         if (act?.half === 'pm' || (act?.half !== 'am' && pmVersion <= nowMinutes && minutes < 7 * 60)) minutes = pmVersion;
         else if (act?.half !== 'am' && minutes > nowMinutes && pmVersion <= nowMinutes) minutes = pmVersion;
       }
+      // What happened can't be in the future: "11 pm in the night" said the next morning was last night.
+      if (minutes > nowMinutes + 60 && (t.explicitHalf || /\b(night|yesterday)\b/i.test(clause))) minutes -= 24 * 60;
     } else if (act) {
       const r = routineMatch(act.icon, clause, routine);
       const planned = r ? minutesOf(r.time_hm) : null;
@@ -229,11 +319,14 @@ export function parseDayTalk(text: string, routine: RoutineLike[], nowMinutes: n
     }
     if (act) {
       const r = routineMatch(act.icon, clause, routine);
+      const when = /\blate\b/i.test(clause) ? ' (late)' : /\bearly\b/i.test(clause) && !/\bearly morning\b/i.test(clause) ? ' (early)' : '';
+      // Not one of Ram's routine items: keep the parent's own words ("Played with his train set"), not just "Play".
+      const own = tidy(clause);
       out.push({
         kind: r ? 'routine_done' : 'log',
         minutes,
         timeGiven,
-        label: (r?.label ?? act.label) + (/\blate\b/i.test(clause) ? ' (late)' : /\bearly\b/i.test(clause) ? ' (early)' : ''),
+        label: r ? r.label + when : act === WAKE || own.split(' ').length < 2 ? act.label + when : own,
         icon: (r?.icon as IconKey) ?? act.icon,
         text: clause,
         routineItemId: r?.id,
@@ -244,8 +337,25 @@ export function parseDayTalk(text: string, routine: RoutineLike[], nowMinutes: n
       out.push({ kind: 'log', minutes, timeGiven, label: tidy(clause), icon: CALM_WORDS.test(clause) ? 'calm' : 'talk', text: clause });
     }
   }
-  return out.sort((a, b) => a.minutes - b.minutes);
+  out.sort((a, b) => a.minutes - b.minutes);
+  // One routine item is done once a day. If it was said more than once ("woke up at 11 pm, at 2 am,
+  // then slept till 8:30"), the others are kept as notes instead of being lost when saved.
+  // For waking up, the last time is the real start of the day; for anything else, the first.
+  const seen = new Map<string, ParsedEntry[]>();
+  for (const e of out) if (e.kind === 'routine_done' && e.routineItemId) seen.set(e.routineItemId, [...(seen.get(e.routineItemId) ?? []), e]);
+  for (const list of seen.values()) {
+    if (list.length < 2) continue;
+    const keep = list[0].icon === 'wake' ? list[list.length - 1] : list[0];
+    for (const e of list) {
+      if (e === keep) continue;
+      const night = e.icon === 'wake' && (e.minutes < 5 * 60 || e.minutes >= 21 * 60);
+      Object.assign(e, { kind: 'log', routineItemId: undefined, label: night ? 'Woke up in the night' : e.label });
+    }
+  }
+  return out;
 }
+
+const WAKE = ACTIVITY_WORDS.find((a) => a.icon === 'wake')!;
 
 // ---------- onboarding ----------
 
