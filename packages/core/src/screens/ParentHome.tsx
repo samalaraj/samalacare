@@ -178,7 +178,7 @@ export function ParentHome() {
 
       {fromCircle.map((e) => (
         <Card key={e.id} testID={`from-${e.kind}`}>
-          <HelpLabel help="fromCircle">{e.kind === 'shift_summary' ? `Summary from ${e.by_name}` : `Session by ${e.by_name}`} · {clock(e.at)}</HelpLabel>
+          <HelpLabel help="fromCircle">{e.kind === 'shift_summary' ? `Summary from ${e.by_name}` : `Session by ${e.by_name}`} · {e.at && !isToday(e.at) ? 'Yesterday ' : ''}{clock(e.at)}</HelpLabel>
           <T>{e.text}</T>
           <Replies e={e} canReply />
         </Card>
