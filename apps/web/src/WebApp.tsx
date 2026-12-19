@@ -63,12 +63,12 @@ async function shrinkFile(f: File): Promise<File> {
   } catch { return f; }
 }
 
-function chooseFiles(kind: 'photo' | 'video' | 'audio', many: boolean): Promise<File[]> {
+function chooseFiles(kind: 'photo' | 'video' | 'audio' | 'file', many: boolean): Promise<File[]> {
   return new Promise((resolve) => {
     const input = document.createElement('input');
     input.type = 'file';
     input.multiple = many;
-    input.accept = kind === 'photo' ? 'image/*' : kind === 'video' ? 'video/*' : 'audio/*';
+    if (kind !== 'file') input.accept = kind === 'photo' ? 'image/*' : kind === 'video' ? 'video/*' : 'audio/*';
     input.onchange = () => resolve(Array.from(input.files ?? []));
     input.click();
   });
@@ -91,6 +91,20 @@ const webMedia: MediaServices = {
     const [f] = await chooseFiles(kind, false);
     if (!f) return null;
     return keep(kind === 'photo' ? await shrinkFile(f) : f);
+  },
+  takePhoto() {
+    // On a phone browser this opens the camera; on a computer it falls back to choosing a file.
+    return new Promise<PickedFile | null>((resolve) => {
+      const input = document.createElement('input');
+      input.type = 'file'; input.accept = 'image/*'; input.setAttribute('capture', 'environment');
+      input.onchange = async () => { const f = input.files?.[0]; resolve(f ? keep(await shrinkFile(f)) : null); };
+      input.click();
+    });
+  },
+  async openFile(uri, name) {
+    const a = document.createElement('a');
+    a.href = uri; a.download = name; a.rel = 'noopener';
+    document.body.appendChild(a); a.click(); a.remove();
   },
   async upload(url, token, file, fields) {
     const f = picked.get(file.uri);

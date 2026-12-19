@@ -137,7 +137,7 @@ export const HELP = {
     title: 'Photos, videos and music',
     short: "Things {ram} likes, kept on his phone so they work offline.",
     about: "Add photos, videos and music for {ram}'s own space. They download to his phone and open with no internet.",
-    buttons: [['Photos', 'Pick as many photos as you like at once. Each is made small (about 150 KB) before it is sent, so his phone does not fill up.'], ['Video', 'Pick a video.'], ['Music', 'Pick one or more songs or sounds.'], ['Play / Stop', 'Try it here.']],
+    buttons: [['Photos', 'Pick as many photos as you like at once. Each is made small (about 150 KB) before it is sent, so his phone does not fill up.'], ['Camera', 'Take a photo now. It is made small too.'], ['Video', 'Pick a video.'], ['Music', 'Pick one or more songs or sounds.'], ['Document', 'Pick any documents: PDF, Word, Excel, text and more (not programs). They stay with the family unless you tap "Show to {ram}".'], ['Show to / Hide from', 'Choose whether it goes to {ram}\'s phone.'], ['Play / Stop', 'Try it here.']],
   },
   sessions: {
     title: 'Therapy and class sessions',

@@ -122,7 +122,17 @@ async function main() {
   adb('root'); adb('wait-for-device');
   check('phone can reach the test server', canReachServer());
   check('APK installs on Android 14', !adb('install', '-r', APK).startsWith('ERR'));
-  for (const perm of ['POST_NOTIFICATIONS', 'RECORD_AUDIO', 'ACCESS_FINE_LOCATION', 'ACCESS_COARSE_LOCATION']) adb('shell', 'pm', 'grant', PKG, `android.permission.${perm}`);
+  // Every permission the app needs must be declared in the installed app, so Android can ask for it
+  // (0.8.0 shipped without RECORD_AUDIO and Talk could not ask for the microphone). Then grant them for the test.
+  const declared = adb('shell', 'dumpsys', 'package', PKG);
+  for (const perm of ['RECORD_AUDIO', 'CAMERA', 'POST_NOTIFICATIONS', 'ACCESS_FINE_LOCATION', 'ACCESS_COARSE_LOCATION', 'ACCESS_BACKGROUND_LOCATION']) {
+    const has = new RegExp(`android\\.permission\\.${perm}\\b`).test(declared.split(/install permissions:|runtime permissions:/)[0]);
+    check(`the app asks Android for ${perm} (declared in the app)`, has);
+  }
+  for (const perm of ['POST_NOTIFICATIONS', 'RECORD_AUDIO', 'CAMERA', 'ACCESS_FINE_LOCATION', 'ACCESS_COARSE_LOCATION']) {
+    const r = adb('shell', 'pm', 'grant', PKG, `android.permission.${perm}`);
+    if (r) console.log(`grant ${perm}: ${r.slice(0, 200)}`);
+  }
   await sleep(20000); // let a freshly started emulator settle
   dismissNotResponding();
   if (!check('Dad logs in on the phone with his number and PIN', flow('login.yaml', { SERVER: PHONE_SERVER, SERVER_SHOWN: PHONE_SERVER.replace(/^https?:\/\//, ''), PHONE: DAD, PIN: '1357' }, '01-login'))) throw new Error('could not log in on the phone');

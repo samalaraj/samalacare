@@ -57,6 +57,15 @@ jobs:
       - name: Make the Android project
         working-directory: apps/mobile
         run: npx expo prebuild --platform android --no-install --clean
+      - name: Check the permissions are in the app
+        # A plugin setting once removed RECORD_AUDIO, so Talk could not ask for the microphone.
+        run: |
+          M=apps/mobile/android/app/src/main/AndroidManifest.xml
+          for P in RECORD_AUDIO CAMERA POST_NOTIFICATIONS ACCESS_FINE_LOCATION ACCESS_BACKGROUND_LOCATION; do
+            grep -q "android.permission.$P" "$M" || { echo "::error title=Permission missing::$P is not in the manifest"; exit 1; }
+            if grep "android.permission.$P\"" "$M" | grep -q 'tools:node="remove"'; then echo "::error title=Permission removed::A plugin removes $P from the manifest"; exit 1; fi
+          done
+          echo "::notice title=Permissions::Microphone, camera, notifications and location are all in the app."
       - name: Use your own signing key (if set)
         if: env.HAS_KEYSTORE == 'true'
         env:

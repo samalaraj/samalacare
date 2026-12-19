@@ -106,12 +106,19 @@ export interface Chimes {
   cancelAll(): Promise<void>;
 }
 
+/** file = any document (PDF, Word, Excel, text, ...). */
+export type MediaKind = 'photo' | 'video' | 'audio' | 'file';
+
 export interface PickedFile { uri: string; name: string; type: string; size?: number }
 
 export interface MediaServices {
-  pick(kind: 'photo' | 'video' | 'audio'): Promise<PickedFile | null>;
+  pick(kind: MediaKind): Promise<PickedFile | null>;
   /** Several at once. Photos come back already made small (about 150 KB each). */
-  pickMany?(kind: 'photo' | 'video' | 'audio'): Promise<PickedFile[]>;
+  pickMany?(kind: MediaKind): Promise<PickedFile[]>;
+  /** Takes a photo with the camera (made small like picked photos). */
+  takePhoto?(): Promise<PickedFile | null>;
+  /** Opens a document (PDF, Word, ...) in another app on this device, or downloads it in the browser. */
+  openFile?(uri: string, name: string, type: string): Promise<void>;
   /** Sends the file to the server (multipart form, field "file"). */
   upload(url: string, token: string, file: PickedFile, fields: Record<string, string>): Promise<{ id: string }>;
   /** A playable address for a file on this device, downloading it first if needed (so it works offline next time). */
