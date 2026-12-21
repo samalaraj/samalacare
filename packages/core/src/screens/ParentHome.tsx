@@ -16,6 +16,7 @@ import { rewardStatus, weekNews } from '../logic/care';
 import { Replies } from './Session';
 import { MonthCard } from './Progress';
 import { LearnCard } from './Learning';
+import { ChildWords, childWords } from '../logic/child';
 import { OutButtons, OutCards, TripCard, usePlaces, useTrip } from './Places';
 
 export function useCircleData(circleId: string | null) {
@@ -32,17 +33,18 @@ export function useCircleData(circleId: string | null) {
 
 const STATUS_KINDS = new Set(['ram_doing', 'routine_done', 'log', 'hard_moment', 'sos_open', 'sos_close', 'ram_help', 'calm_open', 'fence_exit', 'trip_late']);
 
-export function describe(e: Ev) {
+export function describe(e: Ev, child: ChildWords = childWords(null)) {
+  const { name, his } = child;
   switch (e.kind) {
     case 'routine_done': return `${e.text ?? 'Routine'} done`;
-    case 'ram_doing': return `${e.by_name ?? 'Ram'}: ${e.text ?? 'doing something'} (from his phone)`;
+    case 'ram_doing': return `${e.by_name ?? name}: ${e.text ?? 'doing something'} (from ${his} phone)`;
     case 'hard_moment': return `A hard moment: ${e.text ?? ''}`.trim();
     case 'sos_open': return 'SOS opened';
     case 'sos_close': return 'Calm again after SOS';
-    case 'ram_help': return 'Ram asked for help';
-    case 'calm_open': return 'Ram opened his calm screen';
+    case 'ram_help': return `${name} asked for help`;
+    case 'calm_open': return `${name} opened ${his} calm screen`;
     case 'star': return `Star for ${e.text ?? 'a routine'}`;
-    case 'ram_says': return `Ram says "${e.text ?? ''}"`;
+    case 'ram_says': return `${name} says "${e.text ?? ''}"`;
     case 'sos_step': return e.text ?? 'SOS step';
     case 'said': return `${e.by_name ?? 'Someone'} said: "${e.text ?? ''}"`;
     case 'shift_start': return `${e.by_name ?? 'Caregiver'} started the shift`;
@@ -87,6 +89,7 @@ export function ParentHome() {
     ramPhoneSetUp: !!ramMember && d.events.some((e) => e.by_role === 'ram'),
     familyCount: d.members.filter((m) => m.role === 'family').length,
     hasHelpCard: helpCard.isLoading ? undefined : helpCard.data.length > 0,
+    child: c.child,
     now,
   });
   const notes = todaysNotes(d.events, now);
@@ -135,7 +138,7 @@ export function ParentHome() {
             <T bold style={{ color: '#fff', fontSize: 22 }}>{ram[0]}</T>
           </View>
           <View style={{ flex: 1 }}>
-            <T bold large>{latest ? `${ram}: ${describe(latest)}` : nowItem ? `${ram}: ${nowItem.label} time` : `${ram}'s day`}</T>
+            <T bold large>{latest ? `${ram}: ${describe(latest, c.child)}` : nowItem ? `${ram}: ${nowItem.label} time` : `${ram}'s day`}</T>
             <T small mut>{latest ? `${clock(latest.at)} · ${ago(latest.at, now)}${latest.by_name ? ` · from ${latest.by_name}` : ''}` : 'Nothing logged yet today'}</T>
           </View>
           <View style={{ alignItems: 'center' }}>
@@ -153,9 +156,9 @@ export function ParentHome() {
       <Button testID="talk" big icon="🎙️" label={`Tell me about ${ram}'s day`} onPress={() => go('talk')} />
       {places.length ? <OutButtons /> : null}
 
-      <TodaysNotes blocks={notes} pending={pending} ram={ram} onAll={() => go('timeline')} />
+      <TodaysNotes blocks={notes} pending={pending} child={c.child} onAll={() => go('timeline')} />
 
-      <WeekCard events={d.events} ram={ram} always />
+      <WeekCard events={d.events} ram={c.child} always />
       <MonthCard />
 
       {ramSays ? (
@@ -205,14 +208,14 @@ export function ParentHome() {
         <View style={{ gap: 6 }}>
           <HelpLabel help="waiting">Waiting to send</HelpLabel>
           {waiting.map((e) => (
-            <Row key={e.id}><T style={{ flex: 1 }} numberOfLines={1}>{describe(e)}</T><T small bold style={{ color: colors.waiting }}>Waiting</T></Row>
+            <Row key={e.id}><T style={{ flex: 1 }} numberOfLines={1}>{describe(e, c.child)}</T><T small bold style={{ color: colors.waiting }}>Waiting</T></Row>
           ))}
         </View>
       ) : null}
 
       <View style={{ gap: 6 }}>
         <HelpLabel help="todayList">Today</HelpLabel>
-        {list.length === 0 ? <T mut>No routine yet. Add one from the Ram tab.</T> : null}
+        {list.length === 0 ? <T mut>No routine yet. Add one from the {ram} tab.</T> : null}
         {list.map((i) => {
           const isDone = done.has(i.id);
           return (
@@ -234,8 +237,8 @@ export function ParentHome() {
   );
 }
 
-/** Weekly good news, on Sunday and Monday: plain, kind counts. Always on the Ram tab too. */
-export function WeekCard({ events, ram, always }: { events: Ev[]; ram: string; always?: boolean }) {
+/** Weekly good news, on Sunday and Monday: plain, kind counts. Always on the child tab too. */
+export function WeekCard({ events, ram, always }: { events: Ev[]; ram: ChildWords | string; always?: boolean }) {
   const now = new Date();
   if (!always && now.getDay() !== 0 && now.getDay() !== 1) return null;
   const lines = weekNews(events, ram, now);
@@ -249,7 +252,8 @@ export function WeekCard({ events, ram, always }: { events: Ev[]; ram: string; a
 }
 
 /** Everything noted today, newest first, each with who wrote it and whether it has been sent yet. */
-function TodaysNotes({ blocks, pending, ram, onAll }: { blocks: NoteBlock[]; pending: Set<string>; ram: string; onAll: () => void }) {
+function TodaysNotes({ blocks, pending, child, onAll }: { blocks: NoteBlock[]; pending: Set<string>; child: ChildWords; onAll: () => void }) {
+  const ram = child.name;
   const shown = blocks.slice(0, 6);
   return (
     <Card testID="todays-notes">
@@ -263,7 +267,7 @@ function TodaysNotes({ blocks, pending, ram, onAll }: { blocks: NoteBlock[]; pen
             {b.words ? <T>"{b.words}"</T> : null}
             {b.items.map((e) => (
               <T key={e.id} small={!!b.words} style={e.kind === 'hard_moment' || e.kind === 'sos_open' ? { color: colors.sos } : undefined}>
-                {b.words ? `• ${clock(e.at)} ` : ''}{describe(e)}
+                {b.words ? `• ${clock(e.at)} ` : ''}{describe(e, child)}
               </T>
             ))}
           </View>

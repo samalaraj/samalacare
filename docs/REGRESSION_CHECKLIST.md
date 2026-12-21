@@ -1,6 +1,6 @@
 # SamalaCare full feature checklist
 
-Checklist updated for version: 0.8.3
+Checklist updated for version: 0.8.4
 
 Every feature that works today is on this list, with the automatic test that checks it. The tests run
 on every pull request and on every push to `main`. If any check fails, the build fails and nothing goes
@@ -74,6 +74,8 @@ appear on this list.
 | S3 | Talk: type or speak a note, see what was heard, edit, save (since 0.8.2: nothing heard is dropped on save) | `tests/e2e/phases.js`; `tests/android/note.yaml` | Speak a note; the words appear |
 | S4 | Today's notes on Home, "waiting to send" when offline (since 0.8.2: a wake-up from last night stays with the words it came from) | `tests/e2e/families.js`; `tests/android/run.js`; `packages/core/test/notes.test.ts`; `tests/e2e/v82.js` | |
 | S5 | Small AI on the phone is linked into the app | `android.yml` "small AI" step | More > This phone: download and use it |
+| S6 | Setup asks "he, she or they?" once, only when "my son" or "my daughter" (or he/she in the words) didn't already say it; the answer is saved with the child's profile and can be changed under Profile (0.8.4) | `tests/e2e/families.js` (He, She, They, "my daughter", "my son"); `tests/e2e/phases.js`; `packages/core/test/child.test.ts` | Set up a girl with "My child …": tap She |
+| S7 | Setup's usual day keeps only the activity: "So she wake up at 7 a.m." is "Wake up" (0.8.4) | `packages/core/test/child.test.ts` | Say the usual day starting with "So she…" |
 
 ## Home and Ram's tab
 
@@ -84,6 +86,7 @@ appear on this list.
 | H3 | Ram tab tiles all open (Profile, Timeline, Usual day, Calm plan, Learning, Month by month, Passport, Places, Photos & music, Sessions, Help card, Rewards) | `tests/e2e/v8.js`; `tests/e2e/phases.js` | |
 | H4 | Routine, stars and rewards rules | `packages/core/test/care.test.ts` | |
 | H5 | Notes logic | `packages/core/test/notes.test.ts` | |
+| H6 | Every family sees their own child's name and pronouns everywhere (Needs you, tab name, help texts, passport, week news, alerts), never "Ram" or another child's "he/his" (0.8.4) | `tests/e2e/families.js` (5 families: home and child's tab); `packages/core/test/child.test.ts` (every help text, Needs you, passport, no "Ram" in any screen text) | A girl's profile: Home says "Make <name>'s help card … Goes on her lock screen" |
 
 ## SOS and safety
 

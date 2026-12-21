@@ -191,7 +191,7 @@ function ShiftSummary() {
       <Top title="Summary for the family" help="summary" />
       <T mut>Made from what you logged today. Change anything, then send.</T>
       <Field testID="summary-text" value={text} onChangeText={setText} multiline style={{ minHeight: 180 }} />
-      <Field testID="summary-tomorrow" label="Anything for tomorrow?" value={tomorrow} onChangeText={setTomorrow} placeholder="For example: we are out of his favourite biscuits" />
+      <Field testID="summary-tomorrow" label="Anything for tomorrow?" value={tomorrow} onChangeText={setTomorrow} placeholder={`For example: we are out of ${c.child.his} favourite biscuits`} />
       <Button testID="summary-send" label="Send summary" onPress={send} />
       <T small mut>Works with no internet. It sends by itself later.</T>
     </Screen>

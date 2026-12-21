@@ -6,6 +6,7 @@ import type { Ev, RoutineItem } from './day';
 import type { CalmStep } from './parser';
 import { hm, minutesOf, showTime } from './parser';
 import { parseJson } from './day';
+import { asChild, ChildWords } from './child';
 
 const DAY_KEYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
 const DAY_MS = 86400000;
@@ -53,11 +54,12 @@ function hardTimes(events: Ev[]) {
   return out;
 }
 
-export function learn(input: { events: Ev[]; routine: RoutineItem[]; calmSteps: CalmStep[]; ram: string; now?: Date }): Learning {
+export function learn(input: { events: Ev[]; routine: RoutineItem[]; calmSteps: CalmStep[]; ram: ChildWords | string; now?: Date }): Learning {
   const now = input.now ?? new Date();
   const since = now.getTime() - LEARN_DAYS * DAY_MS;
   const ev = input.events.filter((e) => e.at && new Date(e.at).getTime() >= since && new Date(e.at).getTime() <= now.getTime());
-  const ram = input.ram;
+  const child = asChild(input.ram);
+  const ram = child.name;
   const loggedDays = new Set(ev.map((e) => dayKey(new Date(e.at!)))).size;
 
   // ---- His real day: when each routine item is really done ----
@@ -141,14 +143,14 @@ export function learn(input: { events: Ev[]; routine: RoutineItem[]; calmSteps: 
     suggestions.push({
       key: `time:${r.item.id}:${hm(r.real)}`, kind: 'time', itemId: r.item.id, to: hm(r.real),
       title: `${ram}'s ${(r.item.label ?? '').toLowerCase()} is really around ${showTime(r.real)} on ${daysWord(d)}, not ${showTime(r.usual)}.`,
-      detail: `From ${r.steady} of the last ${r.samples} ${daysWord(d)} noted. Change his usual day?`,
+      detail: `From ${r.steady} of the last ${r.samples} ${daysWord(d)} noted. Change ${child.his} usual day?`,
       action: `Change to ${showTime(r.real)}`,
     });
   }
   if (nap) suggestions.push({
     key: `nap:${nap.days.join(',')}:${hm(nap.at)}`, kind: 'nap', at: hm(nap.at), days: nap.days.join(','),
     title: `${ram} naps most ${isWeekend(nap.days) ? 'weekend days' : 'school days'}, around ${showTime(nap.at)}.`,
-    detail: `Seen on ${nap.seen} of the last ${nap.of} ${isWeekend(nap.days) ? 'weekend days' : 'school days'}. It is not in his day yet. Add it?`,
+    detail: `Seen on ${nap.seen} of the last ${nap.of} ${isWeekend(nap.days) ? 'weekend days' : 'school days'}. It is not in ${child.his} day yet. Add it?`,
     action: 'Add nap',
   });
   if (helps && helps.position > 0 && helps.helped >= 3) suggestions.push({
@@ -161,7 +163,7 @@ export function learn(input: { events: Ev[]; routine: RoutineItem[]; calmSteps: 
   return { days: loggedDays, realDay, nap, nights: { week, perDay, dayLabels, around, month: wakings.length }, hard, helps, suggestions };
 }
 
-/** Free-time choices on Ram's phone, most picked first (counted on his phone only). */
+/** Free-time choices on the child's phone, most picked first (counted on that phone only). */
 export function orderChoices<T extends string>(choices: T[], counts: Record<string, number>): T[] {
   return [...choices].sort((a, b) => (counts[b] ?? 0) - (counts[a] ?? 0));
 }

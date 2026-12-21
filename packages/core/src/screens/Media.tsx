@@ -170,7 +170,7 @@ export function ManageMedia() {
   return (
     <Screen>
       <Top title={`${c.ramName}'s space`} help="media" />
-      <T mut>Photos, videos and music for {c.ramName}. You can pick many photos at once; each is made small first. Documents (PDF, Word, Excel and more) stay with the family unless you show them to him. They are kept on his phone, so they open with no internet.</T>
+      <T mut>Photos, videos and music for {c.ramName}. You can pick many photos at once; each is made small first. Documents (PDF, Word, Excel and more) stay with the family unless you show them to {c.child.him}. They are kept on {c.child.his} phone, so they open with no internet.</T>
       {services.media ? (
         <Buttons>
           <Button testID="add-photo" variant="secondary" label="Photos" icon="🖼️" busy={busy === 'photo'} onPress={() => add('photo')} />

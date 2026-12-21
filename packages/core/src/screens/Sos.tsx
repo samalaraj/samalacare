@@ -15,7 +15,7 @@ import { useCircleData } from './ParentHome';
 export const FALLBACK_PLAN: CalmStep[] = [
   { title: 'Stay calm yourself', detail: 'Slow breath. Speak little, in a soft, low voice.' },
   { title: 'Make it quiet', detail: 'TV off, lights low. Move other people out of the room if you can.' },
-  { title: 'Give space', detail: 'About 2 metres. Stay nearby. No touching unless he leans in.' },
+  { title: 'Give space', detail: 'About 2 metres. Stay nearby. No touching unless invited.' },
 ];
 
 export function Sos() {

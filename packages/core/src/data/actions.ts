@@ -3,6 +3,7 @@
 
 import type { AbstractPowerSyncDatabase } from '@powersync/common';
 import type { CalmStep, RoutineDraft } from '../logic/parser';
+import type { Pronoun } from '../logic/child';
 
 export function uuid(): string {
   const c = (globalThis as { crypto?: { randomUUID?: () => string; getRandomValues?: (a: Uint8Array) => Uint8Array } }).crypto;
@@ -19,8 +20,9 @@ export function uuid(): string {
 const nowIso = () => new Date().toISOString();
 
 export const CONSENT_VERSION = '2026-12-v1';
-export const CONSENT_TEXT =
-  "SamalaCare keeps what you share about Ram and your family, so the people you choose in Ram's circle can see it. " +
+/** The consent words, with this family's child's name. */
+export const consentText = (name: string) =>
+  `SamalaCare keeps what you share about ${name} and your family, so the people you choose in ${name}'s circle can see it. ` +
   'It is your family’s own know-how. SamalaCare is not a medical service and gives no medical advice. ' +
   'Your data is kept in India and is never sold. To ask for a copy or for deletion, email support.';
 
@@ -42,7 +44,7 @@ export async function addEvent(
   return id;
 }
 
-/** Marks a routine item done and gives Ram his star (once per item per day). Returns true if a star was given. */
+/** Marks a routine item done and gives the child a star (once per item per day). Returns true if a star was given. */
 export async function completeRoutine(
   db: AbstractPowerSyncDatabase,
   who: Actor,
@@ -60,12 +62,12 @@ export async function completeRoutine(
   return false;
 }
 
-/** First step of setup: Ram's circle, with this person as its owner. */
-export async function createCircle(db: AbstractPowerSyncDatabase, me: { id: string; name: string }, relation: string) {
+/** First step of setup: the child's circle, with this person as its owner. */
+export async function createCircle(db: AbstractPowerSyncDatabase, me: { id: string; name: string }, relation: string, childName?: string | null) {
   const circleId = uuid();
   const ramName = relation === 'mother' ? 'Mum' : relation === 'father' ? 'Dad' : me.name;
   await db.writeTransaction(async (tx) => {
-    await tx.execute('INSERT INTO circle (id, name, created_by, created_at) VALUES (?, ?, ?, ?)', [circleId, "Ram's circle", me.id, nowIso()]);
+    await tx.execute('INSERT INTO circle (id, name, created_by, created_at) VALUES (?, ?, ?, ?)', [circleId, `${childName?.trim() || 'Our'}${childName?.trim() ? "'s" : ''} circle`, me.id, nowIso()]);
     await tx.execute(
       `INSERT INTO membership (id, circle_id, person_id, role, display_name, relation, alerts_on, status, created_at)
        VALUES (?, ?, ?, 'owner', ?, ?, 1, 'active', ?)`,
@@ -85,13 +87,13 @@ export async function saveConsent(db: AbstractPowerSyncDatabase, circleId: strin
 export async function saveRamProfile(
   db: AbstractPowerSyncDatabase,
   circleId: string,
-  p: { name?: string | null; age?: number | null; about?: string | null; loves?: string | null; hard?: string | null; helps?: string | null },
+  p: { name?: string | null; pronoun?: Pronoun | null; age?: number | null; about?: string | null; loves?: string | null; hard?: string | null; helps?: string | null },
 ) {
   const existing = await db.getOptional<{ id: string }>('SELECT id FROM ram_profile WHERE id = ?', [circleId]);
   if (!existing) {
     await db.execute(
-      'INSERT INTO ram_profile (id, circle_id, name, age, about, loves, hard, helps, version, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?)',
-      [circleId, circleId, p.name ?? 'Ram', p.age ?? null, p.about ?? null, p.loves ?? null, p.hard ?? null, p.helps ?? null, nowIso()],
+      'INSERT INTO ram_profile (id, circle_id, name, pronoun, age, about, loves, hard, helps, version, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)',
+      [circleId, circleId, p.name?.trim() || 'My child', p.pronoun ?? null, p.age ?? null, p.about ?? null, p.loves ?? null, p.hard ?? null, p.helps ?? null, nowIso()],
     );
     return;
   }
@@ -212,7 +214,7 @@ export const DEFAULT_HELP = (name: string): HelpCardDraft => ({
   on_lock: 1,
 });
 
-/** Ram's help card (what a stranger may see). Saved on this device first, like everything else. */
+/** The child's help card (what a stranger may see). Saved on this device first, like everything else. */
 export async function saveHelpCard(db: AbstractPowerSyncDatabase, circleId: string, h: HelpCardDraft) {
   const existing = await db.getOptional<{ id: string }>('SELECT id FROM help_card WHERE id = ?', [circleId]);
   const contacts = JSON.stringify(h.contacts);
@@ -272,7 +274,7 @@ export async function removePlace(db: AbstractPowerSyncDatabase, id: string) {
   await db.execute('UPDATE place SET active = 0 WHERE id = ?', [id]);
 }
 
-/** Location sharing on Ram's phone. Turning it on records the parent's yes. */
+/** Location sharing on the child's phone. Turning it on records the parent's yes. */
 export async function setLocationOn(db: AbstractPowerSyncDatabase, circleId: string, personId: string, on: boolean) {
   if (on) await saveConsent(db, circleId, personId, 'location', 'yes');
   await db.execute('UPDATE ram_profile SET location_on = ?, updated_at = ? WHERE id = ?', [on ? 1 : 0, nowIso(), circleId]);

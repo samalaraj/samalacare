@@ -187,7 +187,7 @@ public static class LocationEndpoints
             "SELECT EXISTS(SELECT 1 FROM event WHERE circle_id=@circleId AND kind='fence_exit' AND ref_id=@Id AND at > @since)",
             new { circleId, place.Id, since = at.AddMinutes(-30) });
         if (recent) return;
-        var ram = await c.ExecuteScalarAsync<string?>("SELECT name FROM ram_profile WHERE circle_id=@circleId", new { circleId }) ?? "Ram";
+        var ram = await c.ExecuteScalarAsync<string?>("SELECT name FROM ram_profile WHERE circle_id=@circleId", new { circleId }) ?? "Your child";
         var text = $"{ram}'s phone left {place.Name}";
         await c.ExecuteAsync(@"INSERT INTO event(id, circle_id, kind, at, by_name, by_role, text, data, ram_visible, ref_id)
             VALUES (@id, @circleId, 'fence_exit', @at, 'SamalaCare', 'system', @text, @data, 0, @placeId)",

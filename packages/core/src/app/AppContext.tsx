@@ -7,6 +7,7 @@ import { SamalaConnector, countWaiting, sendWaiting } from '../data/connector';
 import { Button, Card, Gap, T } from '../ui/kit';
 import { View } from 'react-native';
 import type { Actor } from '../data/actions';
+import { ChildWords, childWords } from '../logic/child';
 
 export interface Session {
   serverUrl: string;
@@ -198,7 +199,7 @@ export function AppProvider({ services, children, loading }: { services: Platfor
   );
 }
 
-// ---------- Ram's circle, from the local database ----------
+// ---------- The child's circle, from the local database ----------
 
 export interface CircleInfo {
   loading: boolean;
@@ -206,6 +207,8 @@ export interface CircleInfo {
   role: string | null;
   myName: string;
   ramName: string;
+  /** The child's own name and pronouns, for every text on screen. */
+  child: ChildWords;
   actor: Actor | null;
   /** This person's own place in the circle (shift hours for caregivers). */
   member: { id: string; shift_start: string | null; shift_end: string | null; shift_days: string | null; on_shift: number | null } | null;
@@ -230,16 +233,18 @@ export function useCircle(): CircleInfo {
   if (fresh && personId) lastMembership.set(personId, { m: fresh, at: Date.now() });
   const kept = lastMembership.get(personId);
   const m = fresh ?? (kept && Date.now() - kept.at < 20000 ? kept.m : undefined);
-  const prof = useQuery<{ name: string }>('SELECT name FROM ram_profile WHERE circle_id = ?', [m?.circle_id ?? '']);
+  const prof = useQuery<{ name: string | null; pronoun: string | null; about: string | null }>('SELECT name, pronoun, about FROM ram_profile WHERE circle_id = ?', [m?.circle_id ?? '']);
   const me = useQuery<CircleInfo['me'] & object>('SELECT id, display_name, backup_email, backup_skipped_at, person_code FROM person WHERE id = ?', [personId]);
-  const myName = me.data[0]?.display_name ?? session?.person.display_name ?? (session?.mode === 'ram' ? 'Ram' : 'You');
-  const ramName = prof.data[0]?.name ?? 'Ram';
+  const myName = me.data[0]?.display_name ?? session?.person.display_name ?? 'You';
+  const child = childWords(prof.data[0]?.name ?? (session?.mode === 'ram' ? session.person.display_name : null), prof.data[0]?.pronoun, prof.data[0]?.about);
+  const ramName = child.name;
   return {
     loading: mine.isLoading || (!m && !status.hasSynced),
     circleId: m?.circle_id ?? null,
     role: m?.role ?? null,
     myName,
     ramName,
+    child,
     me: me.data[0] ?? null,
     member: m ? { id: m.id, shift_start: m.shift_start, shift_end: m.shift_end, shift_days: m.shift_days, on_shift: m.on_shift } : null,
     actor: m ? { personId, name: m.role === 'ram' ? ramName : myName, role: m.role, circleId: m.circle_id } : null,

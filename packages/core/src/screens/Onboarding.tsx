@@ -7,12 +7,13 @@ import { Button, Field, Gap, Notice, Screen, T } from '../ui/kit';
 import { colors } from '../theme';
 import { AboutDraft, CalmStep, HardHelpsDraft, parseAbout, parseHardHelps, parseRoutine, RoutineDraft, showTime, minutesOf, starterCalmPlan } from '../logic/parser';
 import { iconFor } from '../logic/icons';
-import { addEvent, CONSENT_TEXT, createCircle, replaceRoutine, saveCalmPlan, saveConsent, saveRamProfile, saveReward } from '../data/actions';
+import { addEvent, consentText, createCircle, replaceRoutine, saveCalmPlan, saveConsent, saveRamProfile, saveReward } from '../data/actions';
 import { ApiError } from '../data/api';
+import { childWords, guessPronoun, Pronoun, pronounFromRelation } from '../logic/child';
 
-type Step = 'name' | 'about' | 'aboutCheck' | 'guardian' | 'ramConsent' | 'routine' | 'routineCheck' | 'hard' | 'treat' | 'others' | 'saving' | 'done';
+type Step = 'name' | 'about' | 'aboutCheck' | 'pronoun' | 'guardian' | 'ramConsent' | 'routine' | 'routineCheck' | 'hard' | 'treat' | 'others' | 'saving' | 'done';
 
-/** Setup for Ram, as a short conversation. Talk or type. About 4 minutes. */
+/** Setup for the child, as a short conversation. Talk or type. About 4 minutes. */
 export function Onboarding() {
   const { session, services, settings } = useApp();
   const needsBackup = !!session?.isNew && !session.person.backup_email;
@@ -27,12 +28,14 @@ function SetupChat({ say }: { say?: (t: string) => void }) {
   const [step, setStep] = useState<Step>(knownName ? 'about' : 'name');
   const [bubbles, setBubbles] = useState<Bubble[]>([]);
   const answers = useRef<{
-    name: string; about?: AboutDraft; relation: string; ramConsent: 'yes' | 'later';
+    name: string; about?: AboutDraft; pronoun?: Pronoun; relation: string; ramConsent: 'yes' | 'later';
     routine: RoutineDraft[]; hard?: HardHelpsDraft; plan?: { steps: CalmStep[]; avoid: string }; treat?: string; others?: string;
   }>({ name: session?.person.display_name ?? '', relation: 'parent', ramConsent: 'later', routine: [] });
 
-  const ram = () => answers.current.about?.name ?? 'Ram';
-  const pron = () => (answers.current.about?.relation && /daughter|sister|niece|granddaughter/.test(answers.current.about.relation) ? 'her' : 'his');
+  // The child's own name and pronouns, as the parent gave them. Never a fixed name.
+  const child = () => childWords(answers.current.about?.name, answers.current.pronoun);
+  const ram = () => child().name;
+  const pron = () => child().his;
 
   const app = (...texts: string[]) => {
     setBubbles((b) => [...b, ...texts.map((text) => ({ from: 'app' as const, text }))]);
@@ -49,6 +52,7 @@ function SetupChat({ say }: { say?: (t: string) => void }) {
   const replies: Record<Step, string[] | undefined> = {
     name: undefined, about: undefined,
     aboutCheck: ['Looks right', 'Fix something'],
+    pronoun: ['He', 'She', 'They'],
     guardian: [`Yes, I am ${pron()} father`, `Yes, I am ${pron()} mother`, 'Yes, I am the guardian'],
     ramConsent: ['Yes', 'Later, with pictures'],
     routine: undefined,
@@ -80,7 +84,16 @@ function SetupChat({ say }: { say?: (t: string) => void }) {
       }
       case 'aboutCheck': {
         if (/fix|no|wrong|change/i.test(text)) { app('No problem. Tell me again, in your own words.'); setStep('about'); break; }
-        app(CONSENT_TEXT, `Before I save anything about ${ram()}: are you ${pron()} parent or legal guardian?`);
+        // "My son…" or "she loves…" already says it. If not, ask once.
+        a.pronoun = pronounFromRelation(a.about?.relation) ?? guessPronoun(a.about?.about) ?? undefined;
+        if (!a.pronoun) { app(`Should I say he, she or they for ${ram()}?`); setStep('pronoun'); break; }
+        app(consentText(ram()), `Before I save anything about ${ram()}: are you ${pron()} parent or legal guardian?`);
+        setStep('guardian');
+        break;
+      }
+      case 'pronoun': {
+        a.pronoun = /\bshe\b|\bher\b|girl|daughter/i.test(text) ? 'she' : /\bhe\b|\bhim\b|\bhis\b|boy|son\b/i.test(text) ? 'he' : 'they';
+        app(consentText(ram()), `Before I save anything about ${ram()}: are you ${pron()} parent or legal guardian?`);
         setStep('guardian');
         break;
       }
@@ -101,7 +114,7 @@ function SetupChat({ say }: { say?: (t: string) => void }) {
         break;
       }
       case 'routine': {
-        const items = parseRoutine(text);
+        const items = parseRoutine(text, ram());
         if (!items.length) { app("I didn't catch any times. Try something like: up 6:30, breakfast 8, car to centre 9, bed 10."); break; }
         a.routine = items;
         add({ from: 'card', title: `${ram().toUpperCase()}'S WEEKDAY`, list: items.map((i) => `${iconFor(i.icon)}  ${showTime(minutesOf(i.time_hm))}  ${i.label}`), note: 'Each one done earns a star.' });
@@ -120,7 +133,7 @@ function SetupChat({ say }: { say?: (t: string) => void }) {
         a.plan = starterCalmPlan(d);
         app("Thank you. I've made a starter calm plan for the SOS button. It works with no internet, on every phone in the circle. You can change it any time.");
         add({ from: 'card', title: 'STARTER CALM PLAN', list: a.plan.steps.map((s, i) => `${i + 1}. ${s.title}`), note: a.plan.avoid ? `Please avoid: ${a.plan.avoid}` : undefined });
-        app(`One more fun one. What small treat does ${ram()} love? ${cap(pron())} stars will add up to it.`);
+        app(`One more fun one. What small treat does ${ram()} love? ${child().His} stars will add up to it.`);
         setStep('treat');
         break;
       }
@@ -144,21 +157,21 @@ function SetupChat({ say }: { say?: (t: string) => void }) {
     const a = answers.current;
     if (!db || !session) return;
     const me = { id: session.person.id, name: a.name || 'Parent' };
-    const circleId = await createCircle(db, me, a.relation);
+    const circleId = await createCircle(db, me, a.relation, a.about?.name);
     await saveConsent(db, circleId, me.id, 'guardian_overall', 'yes');
     await saveConsent(db, circleId, me.id, 'ram_overall', a.ramConsent);
     await saveRamProfile(db, circleId, {
-      name: a.about?.name ?? 'Ram', age: a.about?.age ?? null, about: a.about?.about ?? null,
+      name: a.about?.name ?? undefined, pronoun: a.pronoun ?? null, age: a.about?.age ?? null, about: a.about?.about ?? null,
       loves: a.about?.loves.join(', ') || null, hard: a.hard?.hard.join(', ') || null, helps: a.hard?.helps.join(', ') || null,
     });
     if (a.routine.length) await replaceRoutine(db, circleId, a.routine);
     if (a.plan) await saveCalmPlan(db, circleId, { steps: a.plan.steps, avoid: a.plan.avoid });
-    await saveReward(db, circleId, { name: a.treat || 'A treat of his choice', stars: 10 });
+    await saveReward(db, circleId, { name: a.treat || `A treat of ${pron()} choice`, stars: 10 });
     if (a.others) {
       await addEvent(db, { personId: me.id, name: me.name, role: 'owner', circleId }, { kind: 'note', text: `Others who help: ${a.others}` });
     }
     await updateSession({ isNew: false, person: { ...session.person, display_name: a.name } });
-    // The home screen appears by itself now that Ram's circle exists on this phone.
+    // The home screen appears by itself now that the child's circle exists on this phone.
   };
 
   return (
@@ -190,7 +203,7 @@ export function BackupEmail({ onDone, first }: { onDone: () => void; first?: boo
     <Screen>
       <Gap h={16} />
       <T title>Add a backup</T>
-      <T>If you ever change or lose your phone, a backup email keeps your account and {"Ram's"} history safe.</T>
+      <T>If you ever change or lose your phone, a backup email keeps your account and your family's history safe.</T>
       <Field testID="backup-email" label="Backup email" value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" editable={!sent} />
       {sent ? (
         <>

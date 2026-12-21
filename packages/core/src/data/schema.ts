@@ -51,6 +51,8 @@ const consent = new Table({
 const ram_profile = new Table({
   circle_id: column.text,
   name: column.text,
+  /** "he", "she" or "they" (0.8.4). Empty on older profiles: the app guesses from `about`. */
+  pronoun: column.text,
   age: column.integer,
   about: column.text,
   loves: column.text,
@@ -58,7 +60,7 @@ const ram_profile = new Table({
   helps: column.text,
   chimes: column.integer,
   location_on: column.integer,
-  /** When someone in the family last tapped "Find Ram's phone now" (set by the server). */
+  /** When someone in the family last tapped "Find <child>'s phone now" (set by the server). */
   location_ask_at: column.text,
   version: column.integer,
   updated_by: column.text,

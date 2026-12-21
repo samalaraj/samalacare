@@ -14,7 +14,7 @@ const WHAT: Record<PermissionKey, { icon: string; name: string; why: (ram: strin
   microphone: { icon: '🎤', name: 'Microphone', why: () => 'Talk: say a note instead of typing.' },
   camera: { icon: '📷', name: 'Camera', why: (r) => `Take a photo for ${r}'s space.` },
   location: { icon: '📍', name: 'Location', why: () => 'Save a safe place, and find the phone when the family asks.' },
-  locationAlways: { icon: '🛰️', name: 'Location when the app is closed', why: (r) => `Lets ${r}'s phone answer "Where is he?" and tell the family if it leaves a safe place.` },
+  locationAlways: { icon: '🛰️', name: 'Location when the app is closed', why: (r) => `Lets ${r}'s phone answer "Where is the phone?" and tell the family if it leaves a safe place.` },
 };
 
 const SHOWN: Record<PermissionState, { text: string; color: string }> = {
@@ -68,7 +68,7 @@ export function PermissionsPage({ onBack }: { onBack: () => void }) {
       {services.location ? (
         <Card testID="perm-sharing" tint={colors.tint}>
           <T bold>📍 Location from {ram}'s phone</T>
-          <T testID="perm-sharing-family">{familyOn ? 'Turned on by the family.' : 'Off. The family turns it on in the Ram tab, under Places.'.replace('Ram tab', `${ram} tab`)}</T>
+          <T testID="perm-sharing-family">{familyOn ? 'Turned on by the family.' : `Off. The family turns it on in the ${ram} tab, under Places.`}</T>
           {isRam ? <T testID="perm-sharing-phone" bold style={{ color: sharing ? colors.ok : colors.mut }}>{sharing ? 'This phone is ready to share where it is.' : 'This phone is not sharing.'}</T> : null}
         </Card>
       ) : null}

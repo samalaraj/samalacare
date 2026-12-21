@@ -41,7 +41,7 @@ public class UploadHandler(Db db, AlertService alerts, SmsSender sms, IOptions<S
     private static readonly Dictionary<string, string[]> Writable = new()
     {
         ["consent"] = new[] { "circle_id", "kind", "answer", "text_version", "created_at" },
-        ["ram_profile"] = new[] { "circle_id", "name", "age", "about", "loves", "hard", "helps", "chimes", "location_on" },
+        ["ram_profile"] = new[] { "circle_id", "name", "pronoun", "age", "about", "loves", "hard", "helps", "chimes", "location_on" },
         ["place"] = new[] { "circle_id", "name", "lat", "lng", "radius_m", "hours_from", "hours_to", "days", "active", "slots", "kind", "until", "drive_min" },
         ["trip"] = new[] { "circle_id", "to_place_id", "to_name", "started_at", "due_at", "status", "ended_at", "by_name" },
         ["passport_line"] = new[] { "circle_id", "section", "text", "sources", "status", "rule_key" },
@@ -155,11 +155,11 @@ public class UploadHandler(Db db, AlertService alerts, SmsSender sms, IOptions<S
                     // A new circle: also make Ram's own person and his place in the circle.
                     await using var tx = await c.BeginTransactionAsync();
                     var ramId = Ids.New();
-                    await c.ExecuteAsync("INSERT INTO person(id, person_code, kind, display_name) VALUES (@ramId, @code, 'ram', 'Ram')",
+                    await c.ExecuteAsync("INSERT INTO person(id, person_code, kind, display_name) VALUES (@ramId, @code, 'ram', 'Child')",
                         new { ramId, code = Ids.PersonCode() }, tx);
                     await c.ExecuteAsync("INSERT INTO circle(id, name, ram_person_id, created_by) VALUES (@circleId, @name, @ramId, @me)",
-                        new { circleId = op.Id, name = Str(d, "name") ?? "Ram's circle", ramId, me }, tx);
-                    await c.ExecuteAsync("INSERT INTO membership(id, circle_id, person_id, role, display_name, alerts_on) VALUES (@memberId, @circleId, @ramId, 'ram', 'Ram', 0)",
+                        new { circleId = op.Id, name = Str(d, "name") ?? "Family circle", ramId, me }, tx);
+                    await c.ExecuteAsync("INSERT INTO membership(id, circle_id, person_id, role, display_name, alerts_on) VALUES (@memberId, @circleId, @ramId, 'ram', 'Child', 0)",
                         new { memberId = Ids.New(), circleId = op.Id, ramId }, tx);
                     await tx.CommitAsync();
                     return true;
@@ -274,6 +274,9 @@ public class UploadHandler(Db db, AlertService alerts, SmsSender sms, IOptions<S
         }
 
         var cols = Writable[table].Where(k => d.ContainsKey(k) && k != "circle_id").ToList();
+        // Pronouns are one of three words, or empty.
+        if (table == "ram_profile" && d.TryGetValue("pronoun", out var pr) && pr.ValueKind == JsonValueKind.String
+            && pr.GetString() is not ("he" or "she" or "they")) return false;
 
         // Calm plan edited on two phones while offline: keep the one already saved, and put the
         // other beside it so a parent can see both and pick one. The phone sends the version it
@@ -439,7 +442,7 @@ public class UploadHandler(Db db, AlertService alerts, SmsSender sms, IOptions<S
     private async Task SendInviteAsync(NpgsqlConnection c, string me, string circleId, string invite)
     {
         var inviter = await c.ExecuteScalarAsync<string?>("SELECT display_name FROM membership WHERE circle_id=@circleId AND person_id=@me", new { circleId, me });
-        var ram = await c.ExecuteScalarAsync<string?>("SELECT name FROM ram_profile WHERE circle_id=@circleId", new { circleId }) ?? "Ram";
+        var ram = await c.ExecuteScalarAsync<string?>("SELECT name FROM ram_profile WHERE circle_id=@circleId", new { circleId }) ?? "your child";
         var text = smsOpt.Value.InviteTemplate.Replace("{who}", inviter ?? "Your family").Replace("{ram}", ram).Replace("{link}", appOpt.Value.PublicUrl);
         _ = sms.SendAsync(invite, text.Trim(), SmsPurpose.Invite);
     }

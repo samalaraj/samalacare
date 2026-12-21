@@ -37,7 +37,7 @@ async function onboard(w) {
   const say = async (x) => { await w.t('onboarding-input').fill(x); await w.t('onboarding-send').click(); await w.p.waitForTimeout(400); };
   const tap = async (l) => { await w.t(`reply-${l}`).click(); await w.p.waitForTimeout(400); };
   await say('Vikram'); await say('My child Aarav. Aarav is 17, autistic, and loves trains.');
-  await tap('Looks right'); await tap('Yes, I am the guardian'); await tap('Later, with pictures');
+  await tap('Looks right'); await tap('He'); await tap('Yes, I am the guardian'); await tap('Later, with pictures');
   await say('Up 6:30, brush 7, breakfast 8, school 9, home 4, dinner 8, bed 10'); await tap('Save routine');
   await say('Loud noise is hard. Quiet helps.'); await tap('Skip for now'); await tap('Nobody else for now');
   await w.t('talk').waitFor({ timeout: 30000 });

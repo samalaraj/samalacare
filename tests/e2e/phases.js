@@ -49,7 +49,7 @@ async function onboard(w) {
   const tap = async (l) => { await w.t(`reply-${l}`).click(); await w.p.waitForTimeout(400); };
   await say('Vikram');
   await say('My child Aarav. Aarav is 17, autistic, speaks a few words, and loves trains and music.');
-  await tap('Looks right'); await tap('Yes, I am the guardian'); await tap('Later, with pictures');
+  await tap('Looks right'); await tap('He'); await tap('Yes, I am the guardian'); await tap('Later, with pictures');
   await say('Up 6:30, brush 7, breakfast 8, bus at 8.15, home 4, walk at 5 and sleeps at 10');
   await tap('Save routine');
   await say('Loud noise is hard. Quiet and ear defenders help.');
@@ -71,7 +71,7 @@ const tokenOf = (w) => w.p.evaluate(() => JSON.parse(localStorage.getItem('samal
   const where = await signUp(owner, phone, '2468');
   check('sign-up with a PIN leads to the setup conversation', where === 'onboarding', where);
   await onboard(owner);
-  // For about a second after setup the home screen still says "Ram" while the local copy fills in.
+  // For about a second after setup the home screen may still say "your child" while the local copy fills in.
   await owner.p.getByText(/Aarav/).first().waitFor({ timeout: 20000 }).catch(() => undefined);
   await owner.p.waitForTimeout(1500);
   const home = await body(owner);

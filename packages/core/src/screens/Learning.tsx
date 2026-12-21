@@ -10,17 +10,18 @@ import { iconFor } from '../logic/icons';
 import { CalmStep, showTime } from '../logic/parser';
 import { daysWord, learn, LEARN_DAYS, Learning, Suggestion } from '../logic/learn';
 import { addRoutineItem, saveCalmPlan, setRoutineTime } from '../data/actions';
+import type { ChildWords } from '../logic/child';
 
 const KINDS = "('routine_done','ram_doing','hard_moment','sos_open','sos_close')";
 
 /** Four weeks of notes, worked out on this device. */
-export function useLearning(circleId: string | null, ram: string): { data: Learning; plan: { steps: CalmStep[]; avoid: string | null; early_signs: string | null; call_after_min: number | null; version: number | null } | null } {
+export function useLearning(circleId: string | null, ram: ChildWords): { data: Learning; plan: { steps: CalmStep[]; avoid: string | null; early_signs: string | null; call_after_min: number | null; version: number | null } | null } {
   const [since] = useState(() => new Date(Date.now() - (LEARN_DAYS + 1) * 86400000).toISOString());
   const ev = useQuery<Ev>(`SELECT id, kind, at, text, data, ref_id FROM event WHERE circle_id = ? AND at >= ? AND kind IN ${KINDS}`, [circleId ?? '', since]).data;
   const routine = useQuery<RoutineItem>('SELECT * FROM routine_item WHERE circle_id = ? AND active = 1', [circleId ?? '']).data;
   const planRow = useQuery<{ steps: string; avoid: string | null; early_signs: string | null; call_after_min: number | null; version: number | null }>('SELECT steps, avoid, early_signs, call_after_min, version FROM calm_plan WHERE circle_id = ?', [circleId ?? '']).data[0];
   const plan = planRow ? { ...planRow, steps: parseJson<CalmStep[]>(planRow.steps, []) } : null;
-  const data = useMemo(() => learn({ events: ev, routine, calmSteps: plan?.steps ?? [], ram }), [ev, routine, planRow?.steps, ram]); // eslint-disable-line react-hooks/exhaustive-deps
+  const data = useMemo(() => learn({ events: ev, routine, calmSteps: plan?.steps ?? [], ram }), [ev, routine, planRow?.steps, ram.name, ram.pronoun]); // eslint-disable-line react-hooks/exhaustive-deps
   return { data, plan };
 }
 
@@ -59,7 +60,7 @@ export function useApply() {
 /** Home: one learned suggestion at a time. */
 export function LearnCard() {
   const c = useCircle();
-  const { data, plan } = useLearning(c.circleId, c.ramName);
+  const { data, plan } = useLearning(c.circleId, c.child);
   const prefs = useLearnPrefs(c.circleId);
   const apply = useApply();
   const [done, setDone] = useState<string | null>(null);
@@ -76,7 +77,7 @@ export function LearnCard() {
       <T bold large>{s.title}</T>
       <T small mut>{s.detail}</T>
       <Buttons>
-        <Button testID="learn-yes" label={s.action} onPress={async () => { await apply(s, plan); prefs.answered(); setDone(s.kind === 'nap' ? 'Nap added to his day' : s.kind === 'calm' ? 'Calm plan reordered' : s.action.replace('Change to', 'Changed to')); }} />
+        <Button testID="learn-yes" label={s.action} onPress={async () => { await apply(s, plan); prefs.answered(); setDone(s.kind === 'nap' ? `Nap added to ${c.child.his} day` : s.kind === 'calm' ? 'Calm plan reordered' : s.action.replace('Change to', 'Changed to')); }} />
         <Button testID="learn-not-now" variant="secondary" label="Not now" onPress={() => prefs.notNow(s.key)} />
       </Buttons>
     </Card>
@@ -85,11 +86,12 @@ export function LearnCard() {
 
 const clockOf = (m: number) => showTime(((m % 1440) + 1440) % 1440);
 
-/** Ram tab: "What we're learning". */
+/** The child's tab: "What we're learning". */
 export function LearningScreen() {
   const c = useCircle();
   const ram = c.ramName;
-  const { data, plan } = useLearning(c.circleId, ram);
+  const { his, he, s } = c.child;
+  const { data, plan } = useLearning(c.circleId, c.child);
   const prefs = useLearnPrefs(c.circleId);
   const apply = useApply();
   const [applied, setApplied] = useState<Record<string, boolean>>({});
@@ -101,11 +103,11 @@ export function LearningScreen() {
     <Screen>
       <Top title="What we're learning" help="learning" />
       <T mut>From the last 4 weeks of notes ({data.days} days with notes), worked out on this phone. Nothing leaves the phone, and nothing changes without your yes.</T>
-      {data.days < 7 ? <Card><T>Keep noting {ram}'s day. After about a week of notes, this page starts to show his real times and what helps.</T></Card> : null}
+      {data.days < 7 ? <Card><T>Keep noting {ram}'s day. After about a week of notes, this page starts to show {his} real times and what helps.</T></Card> : null}
 
       <Card testID="learn-real-day">
         <Row>
-          <HelpLabel help="realDay">His real day</HelpLabel>
+          <HelpLabel help="realDay">{c.child.His} real day</HelpLabel>
           {data.suggestions.length ? <View style={{ backgroundColor: colors.lavender, borderRadius: 12, paddingHorizontal: 10, paddingVertical: 3 }}><T small bold style={{ color: colors.lavInk }}>{data.suggestions.length} SUGGESTION{data.suggestions.length === 1 ? '' : 'S'}</T></View> : null}
         </Row>
         {data.realDay.length === 0 && !data.nap ? <T small mut>Not enough notes yet. Each "done" adds to this.</T> : null}
@@ -128,7 +130,7 @@ export function LearningScreen() {
             <T style={{ fontSize: 26 }}>😴</T>
             <View style={{ flex: 1 }}>
               <T bold>Nap</T>
-              <T small mut>Not in his day · happens {data.nap.seen} of {data.nap.of} {data.nap.days.length === 2 ? 'weekend days' : 'school days'}, ~{clockOf(data.nap.at)}</T>
+              <T small mut>Not in {his} day · happens {data.nap.seen} of {data.nap.of} {data.nap.days.length === 2 ? 'weekend days' : 'school days'}, ~{clockOf(data.nap.at)}</T>
             </View>
             {s ? (applied[s.key] ? <T small bold style={{ color: colors.ok }}>Added ✓</T> : <Button testID="learn-add-nap" variant="ghost" label="Add" onPress={() => act(s)} />) : null}
           </Row>
@@ -170,7 +172,7 @@ export function LearningScreen() {
         ); })() : <T small mut>After a few calm-downs with SOS, this shows which step helps most.</T>}
       </Card>
 
-      <T small mut>On {ram}'s phone, the free-time choices he picks most come first. That is counted on his phone only.</T>
+      <T small mut>On {ram}'s phone, the free-time choices {he} pick{s} most come first. That is counted on {his} phone only.</T>
     </Screen>
   );
 }

@@ -90,7 +90,7 @@ export function RamApp() {
   };
 
   const needHelp = async () => {
-    if (db && c.actor) await addEvent(db, c.actor, { kind: 'ram_help', text: 'Ram pressed "I need help"', ramVisible: true });
+    if (db && c.actor) await addEvent(db, c.actor, { kind: 'ram_help', text: `${c.ramName} pressed "I need help"`, ramVisible: true });
     setView('calm');
   };
 
