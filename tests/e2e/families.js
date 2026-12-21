@@ -132,7 +132,7 @@ async function onboard(who, f) {
   await say(`My ${f.relation || 'child'} ${f.child}. ${f.child} is ${f.age}, autistic, speaks a few words, and loves trains and music.`);
   await tap('Looks right');
   // "My son" / "My daughter" already says it; otherwise setup asks he, she or they once (0.8.4).
-  if (f.pronoun) await tap(f.pronoun);
+  if (f.pronoun || !f.relation) await tap(f.pronoun || 'He');
   await tap('Yes, I am the guardian');
   await tap('Later, with pictures');
   await say('Up 6:30, brush 7, breakfast 8, school 9, home 4, dinner 8, bed 10');
@@ -196,11 +196,11 @@ async function main() {
     if (where === 'onboarding') await onboard(owner, f);
     check(`F${f.n}`, 'parent signs up and sets up the family', await owner.t('talk').isVisible().catch(() => false), where);
     // 0.8.4: every family sees their own child's name and pronouns, never "Ram" or another child's "he".
-    await owner.p.getByText(`Set up ${f.child}'s phone`).first().waitFor({ timeout: 20000 }).catch(() => undefined);
+    await owner.p.getByText(`Make ${f.child}'s help card`).first().waitFor({ timeout: 30000 }).catch(() => undefined);
     {
       const home = await owner.p.locator('body').innerText();
       const pr = { He: 'his', She: 'her', They: 'their' }[f.pronoun || (f.relation === 'daughter' ? 'She' : 'He')];
-      check(`F${f.n}`, `home says "${f.child}" everywhere, never "Ram"`, home.includes(`Set up ${f.child}'s phone`) && home.includes(`Make ${f.child}'s help card`) && !/\bRam\b/.test(home), home.replace(/\n+/g, ' | ').slice(0, 300));
+      check(`F${f.n}`, `home says "${f.child}" everywhere, never "Ram"`, home.includes(`Set up ${f.child}'s phone`) && home.includes(`Make ${f.child}'s help card`) && !/\bRam\b/.test(home), home.replace(/\n+/g, ' | ').slice(0, 700));
       check(`F${f.n}`, `home uses ${f.child}'s own pronoun ("${pr}")`, home.includes(`Goes on ${pr} lock screen`) && (pr === 'his' || !/\b(his|him)\b/.test(home)), home.replace(/\n+/g, ' | ').slice(0, 300));
       await owner.t('tab-ram').click().catch(() => undefined);
       await owner.p.waitForTimeout(800);
