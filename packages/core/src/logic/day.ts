@@ -1,7 +1,8 @@
-// Plain rules that build Ram's day, his stars and the parent's "needs you" list from local data.
+// Plain rules that build the child's day, their stars and the parent's "needs you" list from local data.
 // No network and no AI: these always work, and always give the same answer.
 
 import { minutesOf } from './parser';
+import { ChildWords, childWords } from './child';
 
 export interface RoutineItem { id: string; time_hm: string | null; label: string | null; icon: string | null; earns_star: number | null; days: string | null; active: number | null }
 export interface Ev { id: string; kind: string | null; at: string | null; text: string | null; data: string | null; ref_id: string | null; by_name: string | null; by_role: string | null; by_person_id: string | null; to_person_id?: string | null }
@@ -86,25 +87,29 @@ export function needsYou(input: {
   ramPhoneSetUp: boolean;
   familyCount: number;
   hasHelpCard?: boolean;
+  /** The child's own name and pronouns. Every text below uses them, never a fixed name. */
+  child?: ChildWords;
   now?: Date;
 }): NeedItem[] {
   const now = input.now ?? new Date();
+  const c = input.child ?? childWords(null);
+  const { name, he, his, His, is } = c;
   const items: NeedItem[] = [];
   const sos = openSos(input.events, now);
-  if (sos) items.push({ key: 'sos', title: 'SOS still open', detail: `Opened by ${sos.by_name ?? 'someone'}. Close it when Ram is calm.`, action: 'Open', priority: 0 });
+  if (sos) items.push({ key: 'sos', title: 'SOS still open', detail: `Opened by ${sos.by_name ?? 'someone'}. Close it when ${name} ${is} calm.`, action: 'Open', priority: 0 });
   const help = input.events.find((e) => e.kind === 'ram_help' && e.at && now.getTime() - new Date(e.at).getTime() < 3600000);
-  if (help) items.push({ key: 'help', title: 'Ram asked for help', detail: 'He pressed "I need help" on his phone.', action: 'See', priority: 1 });
+  if (help) items.push({ key: 'help', title: `${name} asked for help`, detail: `${c.He} pressed "I need help" on ${his} phone.`, action: 'See', priority: 1 });
   const left = input.events.find((e) => (e.kind === 'fence_exit' || e.kind === 'trip_late') && e.at && now.getTime() - new Date(e.at).getTime() < 2 * 3600000);
-  if (left) items.push({ key: 'fence', title: left.text ?? "Ram's phone left a safe place", detail: `At ${clock(left.at)}. Tap to see where his phone is now.`, action: 'See', priority: 0.5 });
+  if (left) items.push({ key: 'fence', title: left.text ?? `${name}'s phone left a safe place`, detail: `At ${clock(left.at)}. Tap to see where ${his} phone is now.`, action: 'See', priority: 0.5 });
   const doneConflicts = new Set(input.events.filter((e) => e.kind === 'plan_conflict_done').map((e) => e.ref_id));
   const conflict = input.events.find((e) => e.kind === 'plan_conflict' && !doneConflicts.has(e.id));
   if (conflict) items.push({ key: 'plan_conflict', title: 'Two versions of the calm plan', detail: `${conflict.by_name ?? 'Someone'} changed it with no internet while it was also changed on another phone. Pick the one to keep.`, action: 'Pick', priority: 0.8 });
   const weekAgo = now.getTime() - 7 * 86400000;
   if (!input.hasBackupEmail && input.backupSkippedAt && new Date(input.backupSkippedAt).getTime() < weekAgo)
     items.push({ key: 'backup', title: 'Add a backup email', detail: 'Keeps your account safe if you lose your phone.', action: 'Add', priority: 3 });
-  if (input.ramConsent === 'later') items.push({ key: 'ram_consent', title: "Ask Ram, with pictures", detail: 'Ram can say yes in his own way.', action: 'Start', priority: 4 });
-  if (!input.ramPhoneSetUp) items.push({ key: 'ram_phone', title: "Set up Ram's phone", detail: 'His own calm screen with now, next and stars.', action: 'Set up', priority: 5 });
-  if (input.hasHelpCard === false) items.push({ key: 'help_card', title: "Make Ram's help card", detail: 'For strangers if he is upset or alone. Goes on his lock screen.', action: 'Make', priority: 5.5 });
+  if (input.ramConsent === 'later') items.push({ key: 'ram_consent', title: `Ask ${name}, with pictures`, detail: `${name} can say yes in ${his} own way.`, action: 'Start', priority: 4 });
+  if (!input.ramPhoneSetUp) items.push({ key: 'ram_phone', title: `Set up ${name}'s phone`, detail: `${His} own calm screen with now, next and stars.`, action: 'Set up', priority: 5 });
+  if (input.hasHelpCard === false) items.push({ key: 'help_card', title: `Make ${name}'s help card`, detail: `For strangers if ${he} ${is} upset or alone. Goes on ${his} lock screen.`, action: 'Make', priority: 5.5 });
   if (input.familyCount === 0) items.push({ key: 'family', title: 'Add your co-parent', detail: 'They get their own sign-in and SOS alerts.', action: 'Add', priority: 6 });
   return items.sort((a, b) => a.priority - b.priority).slice(0, 3);
 }

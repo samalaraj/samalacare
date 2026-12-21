@@ -2,7 +2,7 @@
   "expo": {
     "name": "SamalaCare",
     "slug": "samalacare",
-    "version": "0.8.3",
+    "version": "0.8.4",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
@@ -17,7 +17,7 @@
       "buildNumber": "1",
       "supportsTablet": true,
       "infoPlist": {
-        "NSMicrophoneUsageDescription": "SamalaCare listens when you tap Talk, so you can tell it about Ram's day.",
+        "NSMicrophoneUsageDescription": "SamalaCare listens when you tap Talk, so you can tell it about your child's day.",
         "NSSpeechRecognitionUsageDescription": "Your words are turned into text on this iPhone, so you don't have to type.",
         "ITSAppUsesNonExemptEncryption": false
       }
@@ -63,15 +63,15 @@
       [
         "expo-audio",
         {
-          "microphonePermission": "SamalaCare listens when you tap Talk, so you can tell it about Ram's day."
+          "microphonePermission": "SamalaCare listens when you tap Talk, so you can tell it about your child's day."
         }
       ],
       [
         "expo-image-picker",
         {
-          "photosPermission": "SamalaCare lets you choose photos and videos for Ram's own space.",
-          "cameraPermission": "SamalaCare uses the camera when you tap Camera, to take a photo for Ram's own space.",
-          "microphonePermission": "SamalaCare listens when you tap Talk, so you can tell it about Ram's day."
+          "photosPermission": "SamalaCare lets you choose photos and videos for your child's own space.",
+          "cameraPermission": "SamalaCare uses the camera when you tap Camera, to take a photo for your child's own space.",
+          "microphonePermission": "SamalaCare listens when you tap Talk, so you can tell it about your child's day."
         }
       ],
       "expo-video",
@@ -79,7 +79,7 @@
       [
         "expo-location",
         {
-          "locationAlwaysAndWhenInUsePermission": "SamalaCare shares where Ram's phone is with his family, and tells them if it leaves a safe place. Only when the family turned this on.",
+          "locationAlwaysAndWhenInUsePermission": "SamalaCare shares where your child's phone is with the family, and tells them if it leaves a safe place. Only when the family turned this on.",
           "locationWhenInUsePermission": "SamalaCare uses your location to save a safe place, like home or school.",
           "isAndroidBackgroundLocationEnabled": true,
           "isAndroidForegroundServiceEnabled": true
@@ -88,7 +88,7 @@
       [
         "expo-speech-recognition",
         {
-          "microphonePermission": "SamalaCare listens when you tap Talk, so you can tell it about Ram's day.",
+          "microphonePermission": "SamalaCare listens when you tap Talk, so you can tell it about your child's day.",
           "speechRecognitionPermission": "Your words are turned into text on this phone, so you don't have to type.",
           "androidSpeechServicePackages": [
             "com.google.android.googlequicksearchbox",

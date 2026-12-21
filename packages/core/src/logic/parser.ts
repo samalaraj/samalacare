@@ -167,17 +167,21 @@ function splitAfterTimes(clause: string): string[] {
   const head = clause.slice(0, end).trim();
   const rest = clause.slice(end).trim().replace(/^(and|so|then|and then)\s+/i, '');
   if (!rest || /^(because|cause|coz|as|for|with|till|until|since|when|while|but|after|before)\b/i.test(rest)) return [clause];
-  const isNew = hasActivity(rest) || findTime(rest) !== null || /^(he|she|ram|we|they|i)\b/i.test(rest);
+  const isNew = hasActivity(rest) || findTime(rest) !== null || new RegExp(`^(${subjects()}|we|they|i)\\b`, 'i').test(rest);
   // "At around 10 o'clock he leaves..." : a time on its own belongs to what comes after it.
   return isNew && tidy(head).length > 0 ? [head, ...splitAfterTimes(rest)] : [clause];
 }
 
-const SUBJECT_VERB = /\b(he|she|ram)\s+(?:was|is|had|has|got|went|took|did|didn'?t|ate|slept|woke|played|watched|came|started|seemed|looked|became|felt|refused|enjoyed|cried|laughed)\b/gi;
+// Who the parent talks about: "he", "she", or the child's own name (set by parseDayTalk for this note).
+let childName: string | null = null;
+const escapeRe = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const subjects = () => ['he', 'she', 'ram', ...(childName ? [escapeRe(childName)] : [])].join('|');
+const subjectVerb = () => new RegExp(`\\b(${subjects()})\\s+(?:was|is|had|has|got|went|took|did|didn'?t|ate|slept|woke|played|watched|came|started|seemed|looked|became|felt|refused|enjoyed|cried|laughed)\\b`, 'gi');
 const JOINING_WORDS = /\b(said|says|that|because|cause|coz|when|while|after|before|until|till|and|so|if|as|then|but|since|once|where|think|know|hope|felt|feel|saw|see|told)\s*$/i;
 
 /** "had idli for breakfast he was very happy" -> two parts: a new "he was ..." starts a new thought. */
 function splitAtNewSubject(clause: string): string[] {
-  SUBJECT_VERB.lastIndex = 0;
+  const SUBJECT_VERB = subjectVerb();
   let m: RegExpExecArray | null;
   while ((m = SUBJECT_VERB.exec(clause))) {
     if (m.index === 0) continue;
@@ -194,7 +198,7 @@ const FILLER_TAIL = /\s*,?\s*\b(?:so\s+)?(?:that'?s|that is|thats)\s+(?:it|all|a
 
 export function splitClauses(text: string): string[] {
   return splitOnActivities(normalizeSpoken(text))
-    .split(/(?:[.;!?\n]+|,\s*(?:and\s+)?then\b|,|\bthen\b|\band then\b|\bafter that\b|\bafterwards\b|\band\s+(?=(?:he|she|we|they|ram|i|that)\b)|\bbut\b|\bhowever\b|\bwhereas\b|\bthough\b)/i)
+    .split(new RegExp(`(?:[.;!?\\n]+|,\\s*(?:and\\s+)?then\\b|,|\\bthen\\b|\\band then\\b|\\bafter that\\b|\\bafterwards\\b|\\band\\s+(?=(?:${subjects()}|we|they|i|that)\\b)|\\bbut\\b|\\bhowever\\b|\\bwhereas\\b|\\bthough\\b)`, 'i'))
     .map((c) => c.trim().replace(/^(and|so|but|also)\s+/i, '').replace(FILLER_TAIL, '').trim())
     .flatMap(splitAfterTimes)
     .flatMap(splitAtNewSubject)
@@ -233,7 +237,7 @@ export function tidy(clause: string) {
     c
       .replace(/\b(at|by|around|about)\s+\d{1,2}([:.]\d{2})?\s*(am|pm|a\.m\.|p\.m\.)?/gi, '')
       .replace(/^\s*(today|this morning|today morning|in the morning|this evening|tonight)\s*,?\s*/i, '')
-      .replace(/^\s*(ram|he|she|my son|my daughter)\s+/i, '')
+      .replace(new RegExp(`^\\s*(${subjects()}|my son|my daughter|my child)\\s+`, 'i'), '')
       .replace(/\s+/g, ' ')
       .trim()
       .replace(/[,.]$/, ''),
@@ -251,7 +255,17 @@ function routineMatch(icon: IconKey, clause: string, routine: RoutineLike[]) {
  * Turns a spoken update into timeline entries.
  * @param nowMinutes minutes after midnight right now (entries without a time are placed sensibly before it)
  */
-export function parseDayTalk(text: string, routine: RoutineLike[], nowMinutes: number): ParsedEntry[] {
+/** `name` is the child's own name, so "Chinmayee said …" is understood like "she said …". */
+export function parseDayTalk(text: string, routine: RoutineLike[], nowMinutes: number, name?: string | null): ParsedEntry[] {
+  childName = name?.trim() || null;
+  try {
+    return readDayTalk(text, routine, nowMinutes, childName ?? 'They');
+  } finally {
+    childName = null;
+  }
+}
+
+function readDayTalk(text: string, routine: RoutineLike[], nowMinutes: number, who: string): ParsedEntry[] {
   const out: ParsedEntry[] = [];
   const clauses = splitClauses(text);
   let lastMinutes: number | null = null;
@@ -259,7 +273,7 @@ export function parseDayTalk(text: string, routine: RoutineLike[], nowMinutes: n
   let lastAct: ReturnType<typeof matchActivity> | undefined;
   for (const clause of clauses) {
     // "Ram said 'train good'" / he says "car car"
-    const said = /\b(?:ram|he|she)\s+(?:said|says|told me|was saying)\s*[:,]?\s*["“']?([^"”']+)["”']?/i.exec(clause);
+    const said = new RegExp(`\\b(?:${subjects()})\\s+(?:said|says|told me|was saying)\\s*[:,]?\\s*["“']?([^"”']+)["”']?`, 'i').exec(clause);
     const t = findTime(clause);
     let act = matchActivity(clause);
     // "slept till 8:30" is when he woke up, not when he went to bed.
@@ -306,7 +320,7 @@ export function parseDayTalk(text: string, routine: RoutineLike[], nowMinutes: n
     lastMinutes = minutes;
 
     if (said) {
-      out.push({ kind: 'ram_says', minutes, timeGiven, label: `Ram said "${said[1].trim()}"`, icon: 'talk', text: said[1].trim() });
+      out.push({ kind: 'ram_says', minutes, timeGiven, label: `${who} said "${said[1].trim()}"`, icon: 'talk', text: said[1].trim() });
       continue;
     }
     if (hard) {
@@ -362,7 +376,19 @@ const WAKE = ACTIVITY_WORDS.find((a) => a.icon === 'wake')!;
 export interface RoutineDraft { time_hm: string; label: string; icon: IconKey }
 
 /** "Up 6:30, brush 7, breakfast 8, car to day centre 8:30, home 4:30, dinner 8, bed 10" */
-export function parseRoutine(text: string): RoutineDraft[] {
+export function parseRoutine(text: string, name?: string | null): RoutineDraft[] {
+  childName = name?.trim() || null;
+  try {
+    return readRoutine(text);
+  } finally {
+    childName = null;
+  }
+}
+
+/** Words around a routine time that are not the activity: "So she wake up at 7 a.m." is "Wake up". */
+const ROUTINE_FILLER = /^\s*(?:so|and|then|first|usually|normally|daily|every day|ok|okay|um+|uh+)\b[\s,]*/i;
+
+function readRoutine(text: string): RoutineDraft[] {
   // "walk at 5 and sleeps at 10" is two items: split at "and" when a time follows it.
   const parts = text.split(/[,;\n]+|\bthen\b|\. |\band\b(?=[^,;]*\d)/i).map((p) => p.trim()).filter(Boolean);
   const items: RoutineDraft[] = [];
@@ -378,10 +404,12 @@ export function parseRoutine(text: string): RoutineDraft[] {
       while (minutes <= last && minutes < 12 * 60) minutes += 12 * 60;
     }
     last = minutes;
-    const words = tidy(p.replace(/\b\d{1,2}([:.]\d{2})?\s*(am|pm)?\b/gi, '').replace(/\b(at|by|around)\s*$/i, ''));
+    let own = p.replace(/\b\d{1,2}([:.]\d{2})?\s*(am|pm)?\b/gi, '').replace(/(?:^|\s)[ap]\.\s?m\.?(?=\s|$)|\b[ap]m\b/gi, ' ').replace(/\b(at|by|around)\s*[.,]?\s*$/i, '');
+    while (ROUTINE_FILLER.test(own)) own = own.replace(ROUTINE_FILLER, '');
+    const words = tidy(own).replace(/\s+(at|by|around)$/i, '');
     // Only the activity word itself ("brush", "wakes up") becomes the standard name. For school or the bus
     // the parent's own word is kept: "school" must not turn into "Day centre", or "bus" into "Car ride".
-    const rest = act ? words.replace(new RegExp(act.words.source, 'gi'), '').replace(/\b(up|at|to|a|the)\b/gi, '').trim() : words;
+    const rest = act ? words.replace(new RegExp(act.words.source, 'gi'), '').replace(/\b(up|at|to|a|the|she|he|they)\b/gi, '').trim() : words;
     const keepOwnWord = act?.icon === 'centre' || act?.icon === 'car';
     const label = act && !rest && !keepOwnWord ? act.plan ?? act.label : cap(words || act?.plan || 'Activity');
     items.push({ time_hm: hm(minutes), label, icon: act?.icon ?? 'star' });
@@ -471,6 +499,6 @@ export function starterCalmPlan(d: HardHelpsDraft): { steps: CalmStep[]; avoid: 
     if (/quiet/i.test(h) && steps.some((s) => s.title === 'Make it quiet')) continue;
     steps.push({ title: cap(h), detail: `Offer it calmly. If it doesn't help, go to the next step.` });
   }
-  steps.push({ title: 'Give space', detail: 'About 2 metres. Stay nearby. No touching unless he leans in.' });
+  steps.push({ title: 'Give space', detail: 'About 2 metres. Stay nearby. No touching unless invited.' });
   return { steps, avoid: d.hard.join(', '), early: '' };
 }

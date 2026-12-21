@@ -234,7 +234,7 @@ export function Places() {
       {asking ? (
         <Card tint={colors.warnBg}>
           <T bold>Share location from {c.ramName}'s phone?</T>
-          <T small>{c.ramName}'s phone tells the family where it is only when someone in the family taps "Find {c.ramName}'s phone now", and if it leaves a safe place. It does not keep a trail of where he goes. Only the family sees it. It is kept for 30 days, then deleted. Please also tell {c.ramName}, in his own way.</T>
+          <T small>{c.ramName}'s phone tells the family where it is only when someone in the family taps "Find {c.ramName}'s phone now", and if it leaves a safe place. It does not keep a trail of where {c.child.he} go{c.child.s === 's' ? 'es' : ''}. Only the family sees it. It is kept for 30 days, then deleted. Please also tell {c.ramName}, in {c.child.his} own way.</T>
           <Button testID="location-yes" label="Yes, turn it on" onPress={async () => { if (db && c.circleId && c.actor) await setLocationOn(db, c.circleId, c.actor.personId, true); setAsking(false); }} />
           <Button variant="ghost" label="Not now" onPress={() => setAsking(false)} />
         </Card>

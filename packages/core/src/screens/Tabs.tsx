@@ -19,7 +19,7 @@ import { Replies, SessionCard } from './Session';
 import { Info } from '../ui/page';
 import type { HelpKey } from '../logic/helpText';
 
-// ---------- Ram tab ----------
+// ---------- The child's tab ----------
 
 export function RamTab() {
   const { go } = useApp();
@@ -44,7 +44,7 @@ export function RamTab() {
     { key: 'timeline', icon: '🕒', label: 'Timeline', sub: 'Everything logged', help: 'timeline', route: 'timeline', tint: colors.lavender },
     { key: 'routine', icon: '☀️', label: 'Usual day', sub: n(routine.length, 'activity', 'activities'), help: 'routine', route: 'editRoutine', tint: colors.mint },
     { key: 'plan', icon: '🌿', label: 'Calm plan', sub: steps.length ? n(steps.length, 'step', 'steps') : 'Not set yet', help: 'calmPlan', route: 'editCalmPlan', tint: colors.mint },
-    { key: 'learning', icon: '✨', label: "What we're learning", sub: 'His real day, nights, what helps', help: 'learning', route: 'learning', tint: colors.lavender },
+    { key: 'learning', icon: '✨', label: "What we're learning", sub: `${c.child.His} real day, nights, what helps`, help: 'learning', route: 'learning', tint: colors.lavender },
     { key: 'progress', icon: '📈', label: 'Month by month', sub: 'Calm days, stars, trends', help: 'progress', route: 'progress', tint: colors.lavender },
     { key: 'passport', icon: '📘', label: 'Care Passport', sub: 'For doctors, school', help: 'passport', route: 'passport', tint: colors.tint },
     { key: 'places', icon: '📍', label: 'Safe places', sub: places.data[0]?.n ? n(places.data[0].n, 'place', 'places') : 'Add home, school', help: 'places', route: 'places', tint: colors.rose },
@@ -99,7 +99,7 @@ export function RamTab() {
         ))}
       </View>
 
-      <WeekCard events={d.events} ram={ram} always />
+      <WeekCard events={d.events} ram={c.child} always />
     </Screen>
   );
 }
@@ -151,7 +151,7 @@ export function CircleTab() {
           <Row>
             <View style={{ flex: 1 }}>
               <T bold>{m.display_name}{m.person_id === c.actor?.personId ? ' (you)' : ''}</T>
-              <T small mut>{m.role === 'ram' ? `${c.ramName} himself` : m.role === 'owner' ? 'Parent · set up the circle' : m.role === 'caregiver' ? `Caregiver · ${shiftText(m)}` : m.role === 'centre' ? `${m.relation || 'Therapist or centre'}` : m.relation ?? m.role}{m.status === 'invited' ? ' · invited, not signed in yet' : ''}</T>
+              <T small mut>{m.role === 'ram' ? `${c.ramName} (${c.child.his} own phone)` : m.role === 'owner' ? 'Parent · set up the circle' : m.role === 'caregiver' ? `Caregiver · ${shiftText(m)}` : m.role === 'centre' ? `${m.relation || 'Therapist or centre'}` : m.relation ?? m.role}{m.status === 'invited' ? ' · invited, not signed in yet' : ''}</T>
               {m.phone ? <T small mut>{m.phone}</T> : null}
               {m.role !== 'ram' && (isOwner || m.person_id === c.actor?.personId) ? (
                 <Pressable accessibilityRole="button" onPress={() => go('editMember', { id: m.id })} testID={`edit-member-${m.display_name}`} style={{ paddingVertical: 6 }}>
@@ -277,12 +277,12 @@ export function RamPhone() {
         <Button testID="make-pair-code" label="Show a code" busy={busy || !c.circleId} onPress={make} />
       )}
       {error ? <Notice tone="warn">{error}</Notice> : null}
-      <T small mut>This needs internet once. After that, {c.ramName}'s phone works offline. It shows only his own screen: now and next, his stars and his calm corner.</T>
+      <T small mut>This needs internet once. After that, {c.ramName}'s phone works offline. It shows only {c.child.his} own screen: now and next, {c.child.his} stars and {c.child.his} calm corner.</T>
     </Screen>
   );
 }
 
-/** Ram's own yes, asked with pictures, when the family is ready. */
+/** The child's own yes, asked with pictures, when the family is ready. */
 export function RamConsent() {
   const { db, back } = useApp();
   const c = useCircle();
@@ -294,7 +294,7 @@ export function RamConsent() {
   return (
     <Screen>
       <Top title={`Ask ${c.ramName}, with pictures`} help="ramConsent" />
-      <T mut>Sit with {c.ramName} and show him this screen. Read it to him slowly.</T>
+      <T mut>Sit with {c.ramName} and show {c.child.him} this screen. Read it to {c.child.him} slowly.</T>
       <Card style={{ alignItems: 'center', padding: 20 }}>
         <T style={{ fontSize: 48 }}>👨‍👩‍👦 📱 ⭐</T>
         <T large center>Your family writes about your day here. It helps everyone help you. Is that okay?</T>
@@ -489,6 +489,7 @@ export function Sessions() {
 /** This phone's tier (from the build plan), and, with the person's yes, sending its details to set the minimum phone. */
 function PhoneCheck() {
   const { services, api, settings, setSetting } = useApp();
+  const c = useCircle();
   const [facts, setFacts] = useState<Awaited<ReturnType<NonNullable<typeof services.deviceFacts>>> | null>(null);
   const [aiOk, setAiOk] = useState<boolean | null>(null);
   const [sent, setSent] = useState<string | null>(null);
@@ -514,11 +515,11 @@ function PhoneCheck() {
   const ram = facts.ramGb ?? 0;
   const api_ = facts.apiLevel ?? 0;
   const tier = aiOk || (ram >= 5.3 && api_ >= 30 && facts.abi64 !== false && (facts.freeGb ?? 99) >= 4) ? 'Full'
-    : ram >= 3.5 && api_ >= 29 ? 'Standard' : ram >= 2.8 && api_ >= 29 ? "Ram's phone" : 'Not supported';
+    : ram >= 3.5 && api_ >= 29 ? 'Standard' : ram >= 2.8 && api_ >= 29 ? "Child's phone" : 'Not supported';
   const tierText: Record<string, string> = {
     Full: 'Everything works here, including the small AI with no internet.',
     Standard: 'Everything works offline. Talk is sorted by the built-in reader instead of the small AI.',
-    "Ram's phone": "Good for Ram's own screen, calm screen, media and help card.",
+    "Child's phone": `Good for ${c.ramName}'s own screen, calm screen, media and help card.`,
     'Not supported': 'This phone is below the minimum. Some things may be slow or not work.',
   };
   return (
@@ -527,7 +528,7 @@ function PhoneCheck() {
       <T bold>{tier}</T>
       <T small>{tierText[tier]}</T>
       <T small mut>{facts.model} · {facts.osVersion} · {facts.ramGb ? `${facts.ramGb.toFixed(1)} GB memory` : ''}{facts.freeGb ? ` · ${facts.freeGb.toFixed(1)} GB free` : ''}</T>
-      <Row><T small style={{ flex: 1 }}>Help set the minimum phone: send this phone's model, memory and how long the small AI takes (nothing about Ram)</T>
+      <Row><T small style={{ flex: 1 }}>Help set the minimum phone: send this phone's model, memory and how long the small AI takes (nothing about {c.ramName})</T>
         <Switch trackColor={{ true: colors.pri, false: colors.line }} thumbColor="#FFFFFF" {...WEB_SWITCH} testID="phone-report" value={settings.shareDevice} onValueChange={(v) => { setSetting('shareDevice', v); if (v) report(); }} /></Row>
       {sent ? <T small mut>{sent}</T> : null}
     </Card>

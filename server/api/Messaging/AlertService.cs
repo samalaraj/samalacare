@@ -33,7 +33,10 @@ public class AlertService(Db db, SmsSender sms, IOptions<SmsOptions> smsOpt, ICo
         if (at < DateTimeOffset.UtcNow.AddMinutes(-30)) return;
 
         await using var c = await db.OpenAsync();
-        var ram = await c.ExecuteScalarAsync<string?>("SELECT name FROM ram_profile WHERE circle_id=@circleId LIMIT 1", new { circleId }) ?? "Ram";
+        var child = await c.QueryFirstOrDefaultAsync<(string? Name, string? Pronoun)?>("SELECT name, pronoun FROM ram_profile WHERE circle_id=@circleId LIMIT 1", new { circleId });
+        var ram = child?.Name ?? "your child";
+        // An operator's own wording may use the child's pronouns: {he} {him} {his}.
+        var (he, him, his) = child?.Pronoun switch { "he" => ("he", "him", "his"), "she" => ("she", "her", "her"), _ => ("they", "them", "their") };
         var time = TimeZoneInfo.ConvertTime(at, Zone()).ToString("h:mm tt");
         var map = lat is not null && lng is not null ? $"https://maps.google.com/?q={lat:0.######},{lng:0.######}" : "";
         var template = kind switch
@@ -43,7 +46,7 @@ public class AlertService(Db db, SmsSender sms, IOptions<SmsOptions> smsOpt, ICo
             "trip_late" => smsOpt.Value.TripTemplate,
             _ => smsOpt.Value.HelpTemplate,
         };
-        var text = template.Replace("{who}", byName ?? "Someone").Replace("{ram}", ram).Replace("{time}", time)
+        var text = template.Replace("{who}", byName ?? "Someone").Replace("{ram}", ram).Replace("{him}", him).Replace("{his}", his).Replace("{he}", he).Replace("{time}", time)
             .Replace("{place}", byName ?? "a safe place").Replace("{map}", map).Trim();
 
         // The support desk sees every alert straight away.

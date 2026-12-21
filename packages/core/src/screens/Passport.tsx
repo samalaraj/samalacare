@@ -6,7 +6,7 @@ import { Button, Card, Field, Label, Notice, Row, Screen, T, Buttons } from '../
 import { Top, HelpLabel } from '../ui/page';
 import { colors } from '../theme';
 import { Ev, parseJson } from '../logic/day';
-import { passportSuggestions, passportText, SECTIONS } from '../logic/passport';
+import { passportSuggestions, passportText, sections } from '../logic/passport';
 import { savePassportLine } from '../data/actions';
 import { describe } from './ParentHome';
 
@@ -26,7 +26,7 @@ export function Passport() {
 
   const byId = new Map(events.data.map((e) => [e.id, e]));
   const savedByRule = new Map(saved.data.filter((l) => l.rule_key).map((l) => [l.rule_key!, l]));
-  const suggestions = passportSuggestions(events.data, profile.data[0] ?? null).filter((s) => !savedByRule.has(s.rule_key));
+  const suggestions = passportSuggestions(events.data, profile.data[0] ?? null, c.child).filter((s) => !savedByRule.has(s.rule_key));
   const kept = saved.data.filter((l) => l.status === 'kept');
   const lineId = (rule: string | null) => (rule && c.circleId ? `${c.circleId}:${rule}`.slice(0, 120) : undefined);
 
@@ -35,7 +35,7 @@ export function Passport() {
     await savePassportLine(db, c.circleId, { id: s.id ?? lineId(s.rule_key), section: s.section, text: s.text.trim(), sources: s.sources, status, rule_key: s.rule_key });
   };
   const share = async () => {
-    const text = passportText(c.ramName, kept);
+    const text = passportText(c.child, kept);
     try {
       if (Platform.OS === 'web' && !(navigator as unknown as { share?: unknown }).share) {
         await (navigator as unknown as { clipboard: { writeText(t: string): Promise<void> } }).clipboard.writeText(text);
@@ -65,7 +65,7 @@ export function Passport() {
     <Screen>
       <Top title={`${c.ramName}'s Care Passport`} help="passport" />
       <T mut>Short lines for a doctor, school or new caregiver. Each one is made from your own entries, and you choose what stays.</T>
-      {SECTIONS.map(([key, title]) => {
+      {sections(c.child).map(([key, title]) => {
         const lines = kept.filter((l) => l.section === key);
         if (!lines.length) return null;
         return (
@@ -87,7 +87,7 @@ export function Passport() {
       {suggestions.length ? <HelpLabel help="passportNew">New lines from your entries · {suggestions.length}</HelpLabel> : <T small mut>No new lines right now. They come as you log more about {c.ramName}.</T>}
       {suggestions.map((s) => (
         <Card key={s.rule_key} testID={`suggest-${s.rule_key}`}>
-          <T small bold mut>{SECTIONS.find(([k]) => k === s.section)?.[1]}</T>
+          <T small bold mut>{sections(c.child).find(([k]) => k === s.section)?.[1]}</T>
           <T>{s.text}</T>
           <Sources ids={s.sources} k={s.rule_key} />
           <Buttons>

@@ -47,7 +47,7 @@ export function Progress() {
   const m = months[sel];
   const prevFull = months[sel + 1] ?? null;
   const prev = m ? fairPrev(m, prevFull) : null;
-  const story = m ? monthStory(m, prevFull, c.ramName) : null;
+  const story = m ? monthStory(m, prevFull, c.child) : null;
   const vs = sel === 0 ? 'vs same days last month' : 'vs last month';
   return (
     <Screen>
@@ -112,7 +112,7 @@ export function MonthCard() {
   const { months } = useMonths(c.circleId, 2);
   const m = months[0];
   if (!m || m.loggedDays < 3) return null;
-  const story = monthStory(m, months[1] ?? null, c.ramName);
+  const story = monthStory(m, months[1] ?? null, c.child);
   return (
     <Card tint={colors.lavender} testID="month-card" onPress={() => go('progress')}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>

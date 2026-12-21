@@ -49,7 +49,7 @@ streams:
     queries:
       - SELECT * FROM circle WHERE id IN ram_circles
       - SELECT id, circle_id, person_id, role, display_name, relation, phone, status FROM membership WHERE circle_id IN ram_circles
-      - SELECT id, circle_id, name, age, loves, chimes, location_on, location_ask_at, version FROM ram_profile WHERE circle_id IN ram_circles
+      - SELECT id, circle_id, name, pronoun, age, loves, chimes, location_on, location_ask_at, version FROM ram_profile WHERE circle_id IN ram_circles
       - SELECT id, circle_id, name, lat, lng, radius_m, hours_from, hours_to, days, active, slots, kind, until FROM place WHERE circle_id IN ram_circles
       - SELECT * FROM routine_item WHERE circle_id IN ram_circles
       - SELECT * FROM calm_plan WHERE circle_id IN ram_circles
@@ -65,7 +65,7 @@ streams:
     queries:
       - SELECT * FROM circle WHERE id IN shift_circles
       - SELECT id, circle_id, person_id, role, display_name, relation, phone, status FROM membership WHERE circle_id IN shift_circles
-      - SELECT id, circle_id, name, age, about, loves, hard, helps, version FROM ram_profile WHERE circle_id IN shift_circles
+      - SELECT id, circle_id, name, pronoun, age, about, loves, hard, helps, version FROM ram_profile WHERE circle_id IN shift_circles
       - SELECT * FROM routine_item WHERE circle_id IN shift_circles
       - SELECT * FROM calm_plan WHERE circle_id IN shift_circles
       - SELECT * FROM reward WHERE circle_id IN shift_circles
@@ -82,7 +82,7 @@ streams:
     queries:
       - SELECT * FROM circle WHERE id IN centre_circles
       - SELECT id, circle_id, person_id, role, display_name, relation, phone, status FROM membership WHERE circle_id IN centre_circles AND role <> 'caregiver'
-      - SELECT id, circle_id, name, age, version FROM ram_profile WHERE circle_id IN centre_circles
+      - SELECT id, circle_id, name, pronoun, age, version FROM ram_profile WHERE circle_id IN centre_circles
       - SELECT * FROM calm_plan WHERE circle_id IN centre_circles
       - SELECT * FROM help_card WHERE circle_id IN centre_circles
       - SELECT * FROM event WHERE circle_id IN centre_circles AND by_person_id = auth.user_id()

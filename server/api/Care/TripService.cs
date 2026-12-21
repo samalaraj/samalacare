@@ -23,7 +23,7 @@ public class TripService(Db db, AlertService alerts, ILogger<TripService> log) :
                 {
                     var changed = await c.ExecuteAsync("UPDATE trip SET status='late' WHERE id=@Id AND status='on'", new { t.Id });
                     if (changed == 0) continue;
-                    var ram = await c.ExecuteScalarAsync<string?>("SELECT name FROM ram_profile WHERE circle_id=@CircleId", new { t.CircleId }) ?? "Ram";
+                    var ram = await c.ExecuteScalarAsync<string?>("SELECT name FROM ram_profile WHERE circle_id=@CircleId", new { t.CircleId }) ?? "your child";
                     var last = await c.QueryFirstOrDefaultAsync<(double Lat, double Lng)?>("SELECT lat, lng FROM last_location WHERE id=@CircleId", new { t.CircleId });
                     var at = DateTimeOffset.UtcNow;
                     await c.ExecuteAsync(@"INSERT INTO event(id, circle_id, kind, at, by_name, by_role, text, data, ram_visible, ref_id)

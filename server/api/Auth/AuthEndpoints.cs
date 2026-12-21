@@ -182,7 +182,7 @@ public static class AuthEndpoints
                 "SELECT role FROM membership WHERE circle_id=@circleId AND person_id=@personId AND status='active'", new { circleId, personId });
             if (role is not ("owner" or "family")) return Http.Denied();
             var ramId = await c.ExecuteScalarAsync<string?>("SELECT ram_person_id FROM circle WHERE id=@circleId", new { circleId });
-            if (ramId is null) return Results.BadRequest(new { error = "Ram's profile isn't ready yet. Try again in a moment." });
+            if (ramId is null) return Results.BadRequest(new { error = "The child's profile isn't ready yet. Try again in a moment." });
             var code = Ids.Digits(6);
             await c.ExecuteAsync(
                 "INSERT INTO pairing_code(code_hash, circle_id, ram_person_id, created_by, expires_at) VALUES (@hash,@circleId,@ramId,@personId, now() + interval '15 minutes')",
@@ -201,7 +201,7 @@ public static class AuthEndpoints
                 "UPDATE pairing_code SET used_at=now() WHERE code_hash=@hash AND used_at IS NULL AND expires_at > now() RETURNING ram_person_id",
                 new { hash = Ids.Hash("pair:" + (req.Code ?? "").Trim()) });
             if (ramId is null) { PairFails.Add(ip); return Results.BadRequest(new { error = "That code didn't work. Ask Dad or Mum for a new one." }); }
-            var token = await sessions.CreateAsync(ramId, req.DeviceLabel ?? "Ram's phone");
+            var token = await sessions.CreateAsync(ramId, req.DeviceLabel ?? "Child's phone");
             return Results.Ok(new { session_token = token, is_new = false, person = await MeAsync(db, ramId) });
         });
     }

@@ -11,6 +11,7 @@ import { ACTIVITY_WORDS, iconFor, IconKey, ICONS } from '../logic/icons';
 import { CalmStep, findTime, hm, parseRoutine } from '../logic/parser';
 import { addEvent, removeReward, removeRoutineItem, replaceRoutine, saveCalmPlan, saveRamProfile, saveReward, saveRoutineItem, setChimes } from '../data/actions';
 import { useCircleData } from './ParentHome';
+import { asPronoun } from '../logic/child';
 
 function Top({ title, help, onBack }: { title: string; help?: HelpKey; onBack?: () => void }) {
   return <PageTop title={title} help={help} onBack={onBack} />;
@@ -19,14 +20,14 @@ function Top({ title, help, onBack }: { title: string; help?: HelpKey; onBack?: 
 export function EditProfile() {
   const { db, back } = useApp();
   const c = useCircle();
-  const q = useQuery<{ name: string; age: number | null; loves: string | null; about: string | null; hard: string | null; helps: string | null; chimes: number | null }>('SELECT * FROM ram_profile WHERE circle_id = ?', [c.circleId ?? '']);
+  const q = useQuery<{ name: string; pronoun: string | null; age: number | null; loves: string | null; about: string | null; hard: string | null; helps: string | null; chimes: number | null }>('SELECT * FROM ram_profile WHERE circle_id = ?', [c.circleId ?? '']);
   const p = q.data[0];
-  const [f, setF] = useState({ name: '', age: '', loves: '', about: '', hard: '', helps: '' });
+  const [f, setF] = useState({ name: '', pronoun: '', age: '', loves: '', about: '', hard: '', helps: '' });
   const [loaded, setLoaded] = useState(false);
   // Fill the form once. Later changes from other phones don't replace what is being typed.
   useEffect(() => {
     if (loaded || q.isLoading) return;
-    if (p) setF({ name: p.name ?? '', age: p.age ? String(p.age) : '', loves: p.loves ?? '', about: p.about ?? '', hard: p.hard ?? '', helps: p.helps ?? '' });
+    if (p) setF({ name: p.name ?? '', pronoun: asPronoun(p.pronoun) ?? c.child.pronoun, age: p.age ? String(p.age) : '', loves: p.loves ?? '', about: p.about ?? '', hard: p.hard ?? '', helps: p.helps ?? '' });
     setLoaded(true);
   }, [q.isLoading, p, loaded]);
   const set = (k: keyof typeof f) => (v: string) => setF({ ...f, [k]: v });
@@ -35,16 +36,22 @@ export function EditProfile() {
     <Screen>
       <Top title={`About ${c.ramName}`} help="profile" />
       <Field label="Name" value={f.name} onChangeText={set('name')} />
+      <Label>Pronouns</Label>
+      <Chips>
+        {([['he', 'He / his'], ['she', 'She / her'], ['they', 'They / their']] as const).map(([k, l]) => (
+          <Chip key={k} label={l} on={f.pronoun === k} onPress={() => setF({ ...f, pronoun: k })} testID={`pronoun-${k}`} />
+        ))}
+      </Chips>
       <Field label="Age" value={f.age} onChangeText={set('age')} keyboardType="number-pad" />
       <Field label="Loves" value={f.loves} onChangeText={set('loves')} />
       <Field label="About" value={f.about} onChangeText={set('about')} multiline />
       <Field label="What's hard" value={f.hard} onChangeText={set('hard')} multiline />
       <Field label="What helps" value={f.helps} onChangeText={set('helps')} multiline />
-      <Row><View style={{ flex: 1 }}><T>Gentle chimes on {f.name || c.ramName}'s phone</T><T small mut>A soft sound at each time in his usual day.</T></View>
+      <Row><View style={{ flex: 1 }}><T>Gentle chimes on {f.name || c.ramName}'s phone</T><T small mut>A soft sound at each time in {c.child.his} usual day.</T></View>
         <Switch trackColor={{ true: colors.pri, false: colors.line }} thumbColor="#FFFFFF" {...WEB_SWITCH} testID="chimes" value={(p?.chimes ?? 1) === 1} onValueChange={(v) => { if (db && c.circleId) setChimes(db, c.circleId, v); }} /></Row>
       <Button label="Save" onPress={async () => {
         if (!db || !c.circleId) return;
-        await saveRamProfile(db, c.circleId, { name: f.name.trim() || 'Ram', age: f.age ? Number(f.age) : null, loves: f.loves, about: f.about, hard: f.hard, helps: f.helps });
+        await saveRamProfile(db, c.circleId, { name: f.name.trim() || p?.name || c.ramName, pronoun: asPronoun(f.pronoun), age: f.age ? Number(f.age) : null, loves: f.loves, about: f.about, hard: f.hard, helps: f.helps });
         back();
       }} />
     </Screen>
@@ -148,7 +155,7 @@ export function EditCalmPlan() {
     <Screen>
       <Top title={`${c.ramName}'s calm plan`} help="calmPlan" />
       <T mut>Your family's own know-how, in your words. It opens exactly as you write it, on every phone, with no internet. It is not medical advice.</T>
-      <Field testID="plan-early" label="Early signs" value={early} onChangeText={setEarly} placeholder="Covers his ears, paces, repeats words" />
+      <Field testID="plan-early" label="Early signs" value={early} onChangeText={setEarly} placeholder="Covers ears, paces, repeats words" />
       <HelpLabel help="calmSteps">What helps, in order</HelpLabel>
       {steps.map((s, i) => (
         <Card key={i}>
@@ -162,7 +169,7 @@ export function EditCalmPlan() {
         </Card>
       ))}
       <Button variant="secondary" label="Add a step" onPress={() => setSteps([...steps, { title: '', detail: '' }])} />
-      <Field testID="plan-avoid" label="Please avoid" value={avoid} onChangeText={setAvoid} placeholder="Touching or holding him, many people around" />
+      <Field testID="plan-avoid" label="Please avoid" value={avoid} onChangeText={setAvoid} placeholder="Touching or holding, many people around" />
       <Field label="Suggest calling for help after (minutes)" value={callAfter} onChangeText={setCallAfter} keyboardType="number-pad" />
       <Button testID="plan-save" label="Save for every phone" onPress={async () => {
         if (!db || !c.circleId) return;
@@ -182,7 +189,7 @@ export function EditReward() {
     return (
       <Screen>
         <Top title={editing.id ? 'Change reward' : 'New reward'} help="rewards" onBack={() => setEditing(null)} />
-        <T mut>Pick it together with {c.ramName}, from things he truly loves.</T>
+        <T mut>Pick it together with {c.ramName}, from things {c.child.he} truly love{c.child.s}.</T>
         <Field testID="reward-name" label="Reward" value={editing.name} onChangeText={(v) => setEditing({ ...editing, name: v })} placeholder="A bag of chips" />
         <Field testID="reward-stars" label="Stars needed" value={editing.stars} onChangeText={(v) => setEditing({ ...editing, stars: v })} keyboardType="number-pad" />
         <Chips>
@@ -201,7 +208,7 @@ export function EditReward() {
   return (
     <Screen>
       <Top title="Rewards" help="rewards" />
-      <T mut>{c.ramName} sees how many stars he has for each reward. Stars are never taken away.</T>
+      <T mut>{c.ramName} sees how many stars {c.child.he} {c.child.has} for each reward. Stars are never taken away.</T>
       {d.rewards.map((r) => (
         <Card key={r.id} onPress={() => setEditing({ id: r.id, name: r.name, stars: String(r.stars), daily: r.daily ?? 1 })} testID={`reward-${r.name}`}>
           <Row><T style={{ flex: 1 }}>🎁 {r.name}</T><T mut>{r.stars} stars {(r.daily ?? 1) === 1 ? 'in a day' : 'in a week'}</T></Row>

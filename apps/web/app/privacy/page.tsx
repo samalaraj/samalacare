@@ -45,7 +45,7 @@ export default function Privacy() {
 
         <h2 style={h2}>Your choices</h2>
         <ul>
-          <li>Turn location off any time: Ram tab → Safe places.</li>
+          <li>Turn location off any time: your child's tab → Safe places.</li>
           <li>Remove someone from the care circle any time: Care circle → tap the person.</li>
           <li><b>Get a copy of your family's information, or have it deleted:</b> {email ? <>write to <a href={`mailto:${email}`}>{email}</a></> : 'write to the email address shown in the app under More → Privacy and your data'}. We reply within 30 days.</li>
         </ul>

@@ -73,7 +73,7 @@ mem(M.mum, null, 'family', 'Mum', 'mother', '+919000000102', 'invited', { invite
 mem(M.lakshmi, null, 'caregiver', 'Lakshmi', 'caregiver', '+919000000103', 'invited', { invite: '+919000000103', ss: '09:00', se: '17:00', sd: 'mon,tue,wed,thu,fri' });
 mem(M.priya, null, 'centre', 'Priya (therapist)', 'Speech therapist, Sunshine Centre', '+919000000104', 'invited', { invite: '+919000000104' });
 sql(`INSERT INTO consent (id, circle_id, person_id, kind, answer, text_version, created_at) VALUES (${q(id('c'))}, ${q(C)}, ${q(DAD)}, 'guardian_overall', 'yes', 'v1', ${q(iso(start))}), (${q(id('c'))}, ${q(C)}, ${q(RAM)}, 'ram_overall', 'yes', 'v1', ${q(iso(start))});`);
-sql(`INSERT INTO ram_profile (id, circle_id, name, age, about, loves, hard, helps, chimes, updated_by) VALUES (${q(C)}, ${q(C)}, 'Ram', 12, 'Ram is 12 and autistic. He speaks a few words and uses pictures. He likes to know what comes next.', 'trains, music, puzzles, swings', 'loud noise, crowds, sudden changes of plan, waiting', 'ear defenders, a quiet corner, music on headphones, a picture of what comes next', 1, ${q(DAD)});`);
+sql(`INSERT INTO ram_profile (id, circle_id, name, pronoun, age, about, loves, hard, helps, chimes, updated_by) VALUES (${q(C)}, ${q(C)}, 'Ram', 'he', 12, 'Ram is 12 and autistic. He speaks a few words and uses pictures. He likes to know what comes next.', 'trains, music, puzzles, swings', 'loud noise, crowds, sudden changes of plan, waiting', 'ear defenders, a quiet corner, music on headphones, a picture of what comes next', 1, ${q(DAD)});`);
 const steps = [
   { title: 'Stay calm yourself', detail: 'Slow breath. Speak little, in a soft, low voice.' },
   { title: 'Ear defenders on', detail: 'Offer them, don\'t force. They are in his blue bag.' },

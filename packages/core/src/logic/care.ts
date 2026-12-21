@@ -1,8 +1,9 @@
-// Plain rules for phase 2: caregiver shifts and summaries, rewards, Ram's day story.
+// Plain rules for phase 2: caregiver shifts and summaries, rewards, the child's day story.
 // No network and no AI: these always work and always give the same answer.
 
 import { clock, Ev, isToday, parseJson, RoutineItem, startOfToday } from './day';
 import { minutesOf, showTime } from './parser';
+import { asChild, ChildWords } from './child';
 
 const DAY_KEYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
 export const WEEK_DAYS: Array<[string, string]> = [['mon', 'Mon'], ['tue', 'Tue'], ['wed', 'Wed'], ['thu', 'Thu'], ['fri', 'Fri'], ['sat', 'Sat'], ['sun', 'Sun']];
@@ -82,11 +83,11 @@ export function rewardStatus(rewards: RewardRow[], events: Ev[], now: Date = new
   });
 }
 
-// ---------- Ram's story questions ----------
+// ---------- The child's story questions ----------
 
 export interface StoryQuestion { key: string; question: string; answers: Array<{ label: string; icon?: string }> }
 
-/** The questions Ram is asked today, in order. Never more than three answers a day. */
+/** The questions the child is asked today, in order. Never more than three answers a day. */
 export function storyQuestions(input: { now: Date; doneToday: Array<{ label: string; icon: string }>; people: string[] }): StoryQuestion[] {
   const h = input.now.getHours();
   const feel: StoryQuestion = { key: 'feel', question: 'How are you feeling?', answers: [{ label: 'Good', icon: '😊' }, { label: 'Okay', icon: '😐' }, { label: 'Not good', icon: '😟' }] };
@@ -100,7 +101,7 @@ export function storyQuestions(input: { now: Date; doneToday: Array<{ label: str
   return input.doneToday.length ? [did, who, best] : [who, best, feel];
 }
 
-/** "My day" story, in Ram's own voice, from his day and his answers. Read aloud on his phone. */
+/** "My day" story, in the child's own voice, from their day and their answers. Read aloud on their phone. */
 export function dayStory(input: { ramName: string; done: Array<{ label: string; at: string | null }>; answers: Array<{ key: string; answer: string }>; stars: number }) {
   const out: string[] = [`This is ${input.ramName}'s day.`];
   const did = [...input.done].sort((a, b) => (a.at ?? '').localeCompare(b.at ?? ''));
@@ -128,7 +129,7 @@ export function storyAnswers(events: Ev[], now: Date = new Date()) {
 }
 
 export const SESSION_TYPES = ['Speech', 'Occupational', 'Behaviour (ABA)', 'Special education', 'Music', 'Sport', 'Other'];
-export const SCORE_LABELS = ['Not yet', 'Starting', 'With help', 'Mostly', 'On his own'];
+export const SCORE_LABELS = ['Not yet', 'Starting', 'With help', 'Mostly', 'Independent'];
 
 export interface SessionData { type: string; goals: Array<{ goal: string; score: number }>; worked?: string; home?: string; place?: string }
 
@@ -140,7 +141,9 @@ export function sessionText(d: SessionData) {
 export const routineIcon = (items: RoutineItem[], id: string | null) => items.find((i) => i.id === id)?.icon ?? 'star';
 
 /** Weekly good news: plain, kind counts from this week compared with last week. Never a long report. */
-export function weekNews(events: Ev[], ramName: string, now: Date = new Date()) {
+export function weekNews(events: Ev[], child: ChildWords | string, now: Date = new Date()) {
+  const c = asChild(child);
+  const ramName = c.name;
   const day = 86400000;
   const t = now.getTime();
   const inRange = (e: Ev, from: number, to: number) => !!e.at && new Date(e.at).getTime() >= from && new Date(e.at).getTime() < to;
@@ -152,7 +155,7 @@ export function weekNews(events: Ev[], ramName: string, now: Date = new Date()) 
   const starsBefore = count(lastWeek, 'star');
   if (stars) lines.push(`${ramName} earned ${stars} star${stars === 1 ? '' : 's'}${starsBefore && stars > starsBefore ? `, ${stars - starsBefore} more than last week` : ''}.`);
   const days = new Set(thisWeek.filter((e) => e.kind === 'routine_done').map((e) => new Date(e.at!).toDateString())).size;
-  if (days) lines.push(`His routine was followed on ${days} of 7 days.`);
+  if (days) lines.push(`${c.His} routine was followed on ${days} of 7 days.`);
   const hard = count(thisWeek, 'hard_moment') + count(thisWeek, 'sos_open');
   const hardBefore = count(lastWeek, 'hard_moment') + count(lastWeek, 'sos_open');
   if (hard === 0 && thisWeek.length > 5) lines.push('No hard moments were logged.');

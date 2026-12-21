@@ -4,6 +4,22 @@ Each Android build is named `SamalaCare-android-v<version>-build<number>.apk`. T
 build number are also shown in the app: at the bottom of the log-in screen, and under **More**.
 The browser version shows its version and the date and time it was built, in the same places.
 
+## 0.8.4: each child's own name and pronouns, everywhere
+
+- **No more "Ram" for other families.** Home ("Set up …'s phone", "Make …'s help card", "… asked for help"), the
+  child's tab, every ⓘ help text, the Care Passport, weekly news, month by month, learning, places, photos, rewards,
+  the phone permission texts and the SMS alerts now use each family's own child's name.
+- **He, she or they.** The child's profile now keeps their pronouns. Setup takes them from "my son" / "my daughter"
+  or asks once ("Should I say he, she or they?"). Parents can change it under the child's tab > Profile. Families who
+  set up before 0.8.4 get a careful guess from what they wrote, otherwise "they" until they pick.
+- **Setup's usual day** keeps only the activity: "So she wake up at 7 a.m." is now "Wake up".
+- Talk understands the child's own name ("Chinmayee said 'park please'"), and the small AI is told the child's name
+  instead of "their son".
+- The help SMS now ends "Please check on <name>." instead of "Please check on him." (see the release note if your
+  DLT template was registered with the old words).
+- **Tests:** new `packages/core/test/child.test.ts`; `tests/e2e/families.js` checks all 5 families see their own
+  child's name and pronoun on Home and their tab.
+
 ## 0.8.3: intro video, Ram's Mic and choices, permissions page, location on demand
 
 - **Intro video for parents.** The first time SamalaCare opens on a phone, iPhone or in the browser, the 90-second

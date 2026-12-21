@@ -27,11 +27,11 @@ fs.mkdirSync(SHOTS, { recursive: true });
 
 const phone = (fam, member) => `9${RUN}${fam}${String(member).padStart(2, '0')}00`;
 const FAMILIES = [
-  { n: 1, child: 'Aarav', age: 17, parent: 'Vikram', others: ['Mum', 'Grandma'], caregiver: 'on' },
-  { n: 2, child: 'Diya', age: 12, parent: 'Priya', others: ['Dad', 'Uncle'], caregiver: 'off' },
-  { n: 3, child: 'Kabir', age: 22, parent: 'Suresh', others: ['Mum'] },
-  { n: 4, child: 'Meera', age: 15, parent: 'Anita', others: ['Dad', 'Aunty'] },
-  { n: 5, child: 'Rohan', age: 19, parent: 'Imran', others: ['Mum'] },
+  { n: 1, child: 'Aarav', pronoun: 'He', age: 17, parent: 'Vikram', others: ['Mum', 'Grandma'], caregiver: 'on' },
+  { n: 2, child: 'Diya', relation: 'daughter', age: 12, parent: 'Priya', others: ['Dad', 'Uncle'], caregiver: 'off' },
+  { n: 3, child: 'Kabir', pronoun: 'They', age: 22, parent: 'Suresh', others: ['Mum'] },
+  { n: 4, child: 'Meera', pronoun: 'She', age: 15, parent: 'Anita', others: ['Dad', 'Aunty'] },
+  { n: 5, child: 'Rohan', relation: 'son', age: 19, parent: 'Imran', others: ['Mum'] },
 ];
 
 const results = [];
@@ -129,8 +129,10 @@ async function onboard(who, f) {
   const say = async (text) => { await t('onboarding-input').fill(text); await t('onboarding-send').click(); await p.waitForTimeout(400); };
   const tap = async (label) => { await t(`reply-${label}`).click(); await p.waitForTimeout(400); };
   await say(f.parent);
-  await say(`My child ${f.child}. ${f.child} is ${f.age}, autistic, speaks a few words, and loves trains and music.`);
+  await say(`My ${f.relation || 'child'} ${f.child}. ${f.child} is ${f.age}, autistic, speaks a few words, and loves trains and music.`);
   await tap('Looks right');
+  // "My son" / "My daughter" already says it; otherwise setup asks he, she or they once (0.8.4).
+  if (f.pronoun || !f.relation) await tap(f.pronoun || 'He');
   await tap('Yes, I am the guardian');
   await tap('Later, with pictures');
   await say('Up 6:30, brush 7, breakfast 8, school 9, home 4, dinner 8, bed 10');
@@ -193,6 +195,19 @@ async function main() {
     const where = await signUp(owner, phone(f.n, 1), '1357');
     if (where === 'onboarding') await onboard(owner, f);
     check(`F${f.n}`, 'parent signs up and sets up the family', await owner.t('talk').isVisible().catch(() => false), where);
+    // 0.8.4: every family sees their own child's name and pronouns, never "Ram" or another child's "he".
+    await owner.p.getByText(`Make ${f.child}'s help card`).first().waitFor({ timeout: 30000 }).catch(() => undefined);
+    {
+      const home = await owner.p.locator('body').innerText();
+      const pr = { He: 'his', She: 'her', They: 'their' }[f.pronoun || (f.relation === 'daughter' ? 'She' : 'He')];
+      check(`F${f.n}`, `home says "${f.child}" everywhere, never "Ram"`, home.includes(`Set up ${f.child}'s phone`) && home.includes(`Make ${f.child}'s help card`) && !/\bRam\b/.test(home), home.replace(/\n+/g, ' | ').slice(0, 700));
+      check(`F${f.n}`, `home uses ${f.child}'s own pronoun ("${pr}")`, home.includes(`Goes on ${pr} lock screen`) && (pr === 'his' || !/\b(his|him)\b/.test(home)), home.replace(/\n+/g, ' | ').slice(0, 300));
+      await owner.t('tab-ram').click().catch(() => undefined);
+      await owner.p.waitForTimeout(800);
+      const tab = await owner.p.locator('body').innerText();
+      check(`F${f.n}`, `the child's tab is named "${f.child}" and never says "Ram"`, tab.includes(f.child) && !/\bRam\b/.test(tab), tab.replace(/\n+/g, ' | ').slice(0, 300));
+      await owner.t('tab-home').click().catch(() => undefined);
+    }
     const members = [];
     for (let i = 0; i < f.others.length; i++) await addMember(owner, 'family', f.others[i], phone(f.n, i + 2));
     if (f.caregiver) await addMember(owner, 'caregiver', 'Lakshmi', phone(f.n, 21), f.caregiver === 'on' ? { start: '12:00 am', end: '11:59 pm' } : { start: '5:00 am', end: '6:00 am' });
@@ -202,7 +217,7 @@ async function main() {
       check(`F${f.n}`, `${f.others[i]} signs up with the invited number and joins the family`, w === 'home', w);
       members.push(m);
     }
-    // Ram's phone, linked with a code from the parent
+    // The child's phone, linked with a code from the parent
     const ownerSession = await sessionOf(owner);
     const circle = (await owner.p.evaluate(() => Object.keys(localStorage).map((k) => [k, localStorage.getItem(k)])))
       .map(([k, v]) => (k.includes('circle') ? v : null)).find(Boolean);

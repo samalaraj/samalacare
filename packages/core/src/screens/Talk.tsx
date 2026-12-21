@@ -41,7 +41,7 @@ export function Talk() {
       ? await db.getAll<RoutineItem>('SELECT * FROM routine_item WHERE circle_id = ? AND active = 1', [c.circleId])
       : d.routine;
     setRoutine(routine);
-    const r = await interpretTalk(text, routine, localMinutes(), settings.aiEnabled ? services.ai : null);
+    const r = await interpretTalk(text, routine, localMinutes(), settings.aiEnabled ? services.ai : null, c.ramName);
     setEntries(r.entries);
     setBy(r.by);
     setBusy(false);
@@ -163,7 +163,7 @@ export function Talk() {
           <>
             <Gap h={8} />
             <T title center>Tell me about {ram}'s day</T>
-            <T mut center>For example: "He woke up at 6:30, brushed at 7, had breakfast and was calm in the car."</T>
+            <T mut center>For example: "{c.child.He} woke up at 6:30, brushed at 7, had breakfast and was calm in the car."</T>
             <Gap />
             {listen.available !== false ? (
               <View style={{ alignItems: 'center', gap: 8 }}>

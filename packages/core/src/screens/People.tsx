@@ -101,6 +101,7 @@ export function EditMember() {
 /** Change the mobile number you sign in with. A code goes to the new number first. */
 export function ChangeMobile() {
   const { api, back, session, updateSession, services } = useApp();
+  const c = useCircle();
   const [mobile, setMobile] = useState('');
   const [code, setCode] = useState('');
   const [step, setStep] = useState<'enter' | 'code' | 'done'>('enter');
@@ -132,7 +133,7 @@ export function ChangeMobile() {
       <Top title="Change my mobile number" help="changeMobile" />
       {step === 'enter' ? (
         <>
-          <T mut>Your Person ID and everything about Ram stay the same. Only the number you sign in with changes. This needs the internet.</T>
+          <T mut>Your Person ID and everything about {c.ramName} stay the same. Only the number you sign in with changes. This needs the internet.</T>
           <Field testID="new-mobile" label="New mobile number" value={mobile} onChangeText={setMobile} keyboardType="phone-pad" placeholder="98765 43210" />
           <Button testID="new-mobile-send" label="Send a code to this number" busy={busy} disabled={mobile.replace(/\D/g, '').length < 10} onPress={send} />
         </>

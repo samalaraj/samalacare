@@ -3,6 +3,7 @@
 // Counted on the device. No AI, so the same entries always give the same words.
 
 import { Ev, parseJson } from './day';
+import { asChild, ChildWords } from './child';
 
 export interface MonthStats {
   key: string;            // "2026-11"
@@ -103,7 +104,9 @@ const hourWords = (h: number) => {
 };
 
 /** "What's working" and "what isn't", in plain words, for one month compared with the one before. */
-export function monthStory(m: MonthStats, prevFull: MonthStats | null, ram: string) {
+export function monthStory(m: MonthStats, prevFull: MonthStats | null, child: ChildWords | string) {
+  const c = asChild(child);
+  const ram = c.name;
   const prev = fairPrev(m, prevFull);
   const working: string[] = [];
   const notYet: string[] = [];
@@ -117,12 +120,12 @@ export function monthStory(m: MonthStats, prevFull: MonthStats | null, ram: stri
         : `${m.calmDays} calm days out of ${m.loggedDays} logged.`)
     : `${m.calmDays} calm days out of ${m.loggedDays} logged (${calmShare}%).`;
 
-  if (m.helped[0]) working.push(`"${m.helped[0][0]}" helped most when he was upset (${m.helped[0][1]} time${m.helped[0][1] === 1 ? '' : 's'}).`);
+  if (m.helped[0]) working.push(`"${m.helped[0][0]}" helped most in hard moments (${m.helped[0][1]} time${m.helped[0][1] === 1 ? '' : 's'}).`);
   if (prev?.calmMinutes && m.calmMinutes && m.calmMinutes < prev.calmMinutes) working.push(`Calm again faster after SOS: about ${m.calmMinutes} minutes, down from ${prev.calmMinutes}.`);
   const better = m.goals.filter((g) => g.last > g.first);
   if (better.length) working.push(`Therapy goals moving forward: ${better.slice(0, 2).map((g) => g.goal.toLowerCase()).join(', ')}.`);
-  if (prev && m.routineDays / Math.max(1, m.days) > prev.routineDays / Math.max(1, prev.days) + 0.05) working.push(`His routine was followed on more days (${m.routineDays} of ${m.days}).`);
-  if (m.feelTotal >= 5 && m.feelGood / m.feelTotal >= 0.5) working.push(`${ram} said "Good" ${m.feelGood} of ${m.feelTotal} times when asked how he felt.`);
+  if (prev && m.routineDays / Math.max(1, m.days) > prev.routineDays / Math.max(1, prev.days) + 0.05) working.push(`${c.His} routine was followed on more days (${m.routineDays} of ${m.days}).`);
+  if (m.feelTotal >= 5 && m.feelGood / m.feelTotal >= 0.5) working.push(`${ram} said "Good" ${m.feelGood} of ${m.feelTotal} times when asked how ${c.he} felt.`);
   if (prev && m.nights < prev.nights) working.push(`Fewer night wakings (${m.nights}, down from ${prev.nights}).`);
 
   const peak = m.hardHours.length ? [...m.hardHours].sort((a, b) => b[1] - a[1]) : [];

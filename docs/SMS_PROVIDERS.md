@@ -93,7 +93,7 @@ Every SMS in India must match a template registered on the DLT portal. Register 
 ```
 {code} is your SamalaCare code. It expires in {minutes} minutes. Do not share it.
 SamalaCare: {who} opened SOS for {ram} at {time}. Open the app for the calm plan.
-SamalaCare: {ram} pressed I need help at {time}. Please check on him.
+SamalaCare: {ram} pressed I need help at {time}. Please check on {ram}.
 {who} added you to {ram}'s circle on SamalaCare. Sign in with this mobile number at {link}
 ```
 

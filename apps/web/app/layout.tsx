@@ -3,7 +3,7 @@ import './globals.css';
 
 export const metadata: Metadata = {
   title: 'SamalaCare',
-  description: "One calm, shared picture of Ram's day.",
+  description: "One calm, shared picture of your child's day.",
   manifest: '/manifest.webmanifest',
 };
 

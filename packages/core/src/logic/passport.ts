@@ -1,21 +1,28 @@
-// Care Passport: short lines about Ram, each built by plain rules from the family's own entries,
+// Care Passport: short lines about the child, each built by plain rules from the family's own entries,
 // with the entries it came from (its sources). The family keeps, changes or removes each line.
 // No cloud and no AI needed; works offline.
 
 import { Ev, parseJson } from './day';
 import { SCORE_LABELS, SessionData } from './care';
 import { showTime } from './parser';
+import { asChild, ChildWords, fill } from './child';
 
 export interface PassportSuggestion { rule_key: string; section: string; text: string; sources: string[] }
 
-export const SECTIONS: Array<[string, string]> = [
-  ['calm', 'What helps when he is upset'],
-  ['triggers', 'What can upset him'],
-  ['day', 'His day'],
-  ['talk', 'How he communicates'],
-  ['learning', 'What he is working on'],
-  ['loves', 'What he loves'],
+const SECTION_TEXT: Array<[string, string]> = [
+  ['calm', 'What helps when {he} {is} upset'],
+  ['triggers', 'What can upset {him}'],
+  ['day', '{His} day'],
+  ['talk', 'How {he} communicate{s}'],
+  ['learning', 'What {he} {is} working on'],
+  ['loves', 'What {he} love{s}'],
 ];
+
+/** The passport's sections, in the child's own pronouns. */
+export function sections(child: ChildWords | string): Array<[string, string]> {
+  const c = asChild(child);
+  return SECTION_TEXT.map(([k, t]) => [k, fill(t, c)]);
+}
 
 const PLAIN = new Set(['good', 'okay', 'not good', 'hard', 'something else', 'no one']);
 
@@ -23,7 +30,8 @@ function top<T>(m: Map<string, T[]>, n: number) {
   return [...m.entries()].sort((a, b) => b[1].length - a[1].length).slice(0, n);
 }
 
-export function passportSuggestions(events: Ev[], profile: { loves?: string | null; helps?: string | null; hard?: string | null } | null): PassportSuggestion[] {
+export function passportSuggestions(events: Ev[], profile: { loves?: string | null; helps?: string | null; hard?: string | null } | null, child?: ChildWords | string): PassportSuggestion[] {
+  const c = asChild(child);
   const out: PassportSuggestion[] = [];
 
   // What helped during SOS, and how long until calm.
@@ -41,7 +49,7 @@ export function passportSuggestions(events: Ev[], profile: { loves?: string | nu
     out.push({ rule_key: `calm:${step}`, section: 'calm', text: `"${step}" helps (it helped ${ids.length} of ${closes.length} times).`, sources: ids });
   if (minutes.length >= 2) {
     const avg = Math.round(minutes.reduce((a, b) => a + b, 0) / minutes.length);
-    out.push({ rule_key: 'calm:minutes', section: 'calm', text: `He is usually calm again in about ${avg} minutes.`, sources: closes.map((e) => e.id) });
+    out.push({ rule_key: 'calm:minutes', section: 'calm', text: `${c.He} ${c.is} usually calm again in about ${avg} minutes.`, sources: closes.map((e) => e.id) });
   }
   if (profile?.helps) out.push({ rule_key: 'calm:profile', section: 'calm', text: profile.helps, sources: [] });
 
@@ -92,9 +100,10 @@ export function passportSuggestions(events: Ev[], profile: { loves?: string | nu
 }
 
 /** The passport as plain text, for sharing with a doctor, school or new caregiver. */
-export function passportText(ramName: string, lines: Array<{ section: string; text: string }>) {
-  const parts = [`${ramName}'s Care Passport (from SamalaCare, written by his family)`, ''];
-  for (const [key, title] of SECTIONS) {
+export function passportText(child: ChildWords | string, lines: Array<{ section: string; text: string }>) {
+  const c = asChild(child);
+  const parts = [`${c.name}'s Care Passport (from SamalaCare, written by ${c.his} family)`, ''];
+  for (const [key, title] of sections(c)) {
     const l = lines.filter((x) => x.section === key);
     if (!l.length) continue;
     parts.push(title.toUpperCase());

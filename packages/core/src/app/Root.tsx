@@ -5,7 +5,7 @@ import type { PlatformServices } from '../services';
 import { colors } from '../theme';
 import { Gap, Screen, T } from '../ui/kit';
 import { Header, OfflineStrip, TabBar } from '../ui/parts';
-import { Frame, RamNameCtx } from '../ui/page';
+import { Frame, ChildCtx } from '../ui/page';
 import { greeting } from '../logic/day';
 import { SignIn } from '../screens/SignIn';
 import { BackupEmail, Onboarding } from '../screens/Onboarding';
@@ -39,7 +39,7 @@ function Loading({ text = 'Getting things ready…' }: { text?: string }) {
 
 function Signed() {
   const c = useCircle();
-  return <RamNameCtx.Provider value={c.ramName || 'your child'}><SignedInner c={c} /></RamNameCtx.Provider>;
+  return <ChildCtx.Provider value={c.child}><SignedInner c={c} /></ChildCtx.Provider>;
 }
 
 function SignedInner({ c }: { c: ReturnType<typeof useCircle> }) {

@@ -4,14 +4,15 @@ import { colors, size } from '../theme';
 import { useApp, usePending } from '../app/AppContext';
 import { Button, T } from './kit';
 import { HelpKey, helpFor } from '../logic/helpText';
+import { ChildWords, childWords } from '../logic/child';
 
 // The page frame: one solid top bar (back, title, ⓘ, SOS) that never scrolls,
 // the offline strip under it, and the screen below. Screens say their title and help
 // topic with <Top title=… help=… />, which fills this bar instead of drawing its own row.
 
 interface Meta { title: string; sub?: string; help?: HelpKey; back: boolean }
-/** The child's name for help texts, given once near the top of the app. */
-export const RamNameCtx = createContext<string>('your child');
+/** The child's name and pronouns for help texts, given once near the top of the app. */
+export const ChildCtx = createContext<ChildWords>(childWords(null));
 
 const FrameCtx = createContext<{ set: (m: Meta | null) => void; backRef: React.MutableRefObject<(() => void) | null> } | null>(null);
 
@@ -19,8 +20,8 @@ const FrameCtx = createContext<{ set: (m: Meta | null) => void; backRef: React.M
 export function Info({ k, ram, light, testID, onHover }: { k: HelpKey; ram?: string; light?: boolean; testID?: string; onHover?: (on: boolean) => void }) {
   const [open, setOpen] = useState(false);
   const [hover, setHover] = useState(false);
-  const ctxName = useContext(RamNameCtx);
-  const name = ram ?? ctxName;
+  const ctxChild = useContext(ChildCtx);
+  const name = ram ? { ...ctxChild, name: ram } : ctxChild;
   const topic = helpFor(k, name);
   return (
     <View style={{ position: 'relative' }}>
@@ -52,7 +53,7 @@ export function Info({ k, ram, light, testID, onHover }: { k: HelpKey; ram?: str
   );
 }
 
-function HelpSheet({ open, onClose, k, ram }: { open: boolean; onClose: () => void; k: HelpKey; ram: string }) {
+function HelpSheet({ open, onClose, k, ram }: { open: boolean; onClose: () => void; k: HelpKey; ram: ChildWords }) {
   const t = helpFor(k, ram);
   return (
     <Modal visible={open} transparent animationType="fade" onRequestClose={onClose}>
@@ -150,7 +151,7 @@ export function Frame({ children, strip, showSos = true }: { children: React.Rea
 
 /**
  * The screen's title and help topic. Inside a Frame it fills the top bar and draws nothing.
- * Outside one (for example Ram's own phone) it draws a simple row.
+ * Outside one (for example the child's own phone) it draws a simple row.
  */
 export function Top({ title, sub, help, onBack, noBack }: { title: string; sub?: string; help?: HelpKey; onBack?: () => void; noBack?: boolean }) {
   const f = useContext(FrameCtx);
